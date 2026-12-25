@@ -54,3 +54,9 @@
 - **修复。** 复核后修复旧绑定覆盖、重做误收旧候选、后台提前清理、退出记录缺失、收尾取消、[计划事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L433-L453)兼容及界面保存与刷新问题。首次调整取消监听漏记事件，已修复并重验进程树退出。Windows 复用控制推送与租约续期，提交前核对任务，移除每秒附加查询。
 - **回归。** 88 项 Windows 定向测试通过，机主发现单独通过。通用领域 189 项、存储层 464 项、Go 工作台 160 项、Node 定向 36 项通过。54 项专项存储测试因缺少隔离 MySQL 等条件跳过。早期工作台扩展回归 156/157，画布位置用例在改动前版本 `49a03529` 同样失败。Windows 和 Linux 构建、Gate、静态检查通过。首次构建嵌入主仓修订，已弃用，改为指定子模块 Git 元数据，5 个二进制均核实干净的 Fork 提交。
 - **记录。** 本机 `artifacts/verification/p03/` 下的 `T08-api/`、`T08-runtime/`、`T08-build/29fd7f6378/`。本地集成及修复约 39 等效人时，累计 105，现场交付、真实验证与最终复核尚估 32–50，合计 137–155。较 A 批预测增加在真实 Git 范围、进程证据、受控返工和工作台迁移。
+
+## T08 现场交付
+
+2026-12-26，主仓 `fbb631d` 的 gitlink 指向 `29fd7f63`。[手动构建](https://github.com/TiyXR/LoopForge/actions/runs/51825514916) 使用标准 Linux Runner，耗时 305 秒。GHCR 候选摘要为 `sha256:e844b9e7744d39237c1c479e16984865df5d6a6601acaf2f1b6fc43bed9c61b3`。本地制作 `0.1.0.6`，在麒麟唯一的 `$HOME/tiyloop/dev` 原位更新应用。沿用 Rootless Docker，核对 16 个文件，MySQL 容器未换，应用就绪。Windows A 运行同一 Fork 修订的 Runner 和 Gate。
+
+`p03-a-configure` 在现场完成无模型脚本、条件路由、人工批准及收尾。重新下载并核对 5 份产物的大小和 SHA-256，设计决定为 `configure`。本机 `artifacts/verification/p03/T08-build/29fd7f6378/` 保存构建、包与激活记录，`T08-site/confirmed-downloads.json` 保存下载核对。现场交付另计 4 等效人时，累计 109。

@@ -2,7 +2,7 @@
 
 [Architecture](README.md) · [Deployment](deployment.md) · [简体中文](../../../zh-CN/development/loopforge/acceptance.md)
 
-**P01 and P02 passed. P03 is in progress. P04–P10 remain `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
+**P01–P03 passed. P04–P10 remain `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
 
 ## Order and decisions
 
@@ -27,7 +27,7 @@ Follow the [eight P01 tasks](p01/README.md) to fork publicly, pin the submodule,
 
 ### P02　Personal Windows Runner and real Codex
 
-**Passed on 2026-12-25.** Candidate `0.1.0.5` passed [all 18 checks](p02/acceptance.md). Check 11 used evidence from the current CLI turn. Server attribution was unverified. This candidate is the baseline for P03. Using the platform to develop TiyLoop itself still requires P03–P05.
+**Passed on 2026-12-25.** Candidate `0.1.0.5` passed [all 18 checks](p02/acceptance.md). Check 11 used evidence from the current CLI turn. Server attribution was unverified. This candidate is the baseline for P03. Using the platform to develop TiyLoop itself still requires P04 and P05.
 
 Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.md) and [local login reuse](p02/codex-login.md). Compile in T01, re-estimate after T04 and report effort and changes by stage. P02 retains all 18 checks without an effort cap.
 
@@ -37,7 +37,7 @@ Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.m
 
 ### P03　Five roles and prerequisites for development
 
-**[Batch A feasibility work](p03/feasibility.md) is complete. Full acceptance is pending.** Follow the [twelve P03 tasks](p03/README.md) for [Windows Runner changes](p03/windows-runner.md), [role collaboration](p03/roles.md) and [design prerequisites](p03/design-gate.md). The four scenarios below expand into [24 checks](p03/acceptance.md). P04 requires every check to pass and independent review to complete.
+**Passed on 2026-12-26.** Candidate `0.1.0.6` completed [twelve tasks](p03/README.md) and [24 checks](p03/acceptance.md). After [feasibility work](p03/feasibility.md), the [Windows Runner](p03/windows-runner.md) ran [five roles](p03/roles.md). [Design prerequisites](p03/design-gate.md) covered invalidation, retries and a per-issue approval exercise. Real security exceptions remain blocked. Independent review passed. P04 is ready for discussion.
 
 Connect an authorized repository in the workspace and select a template with analysis, design, development, independent review and testing. Each role has its own prompt, rules, inputs, outputs and execution record. Exercise [design decisions and security exceptions](../../agents/service-scope.md) on a small task. Configure and test the development node's dependency on the current design artifact.
 

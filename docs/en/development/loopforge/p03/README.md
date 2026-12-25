@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Windows Runner](windows-runner.md) · [Roles](roles.md) · [Design checks](design-gate.md) · [24 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/README.md)
 
-**[Batch A](feasibility.md), [role handoff](roles.md) and [individual design and approval checks](design-gate.md) are complete. [T08 local integration](windows-runner.md) is complete. Site verification is pending. P03-01 passed. The other 23 checks are `NOT_RUN` on the final candidate.** Use one small requirement to demonstrate both outcomes. With a valid design, five roles can take it through independent review and testing. With an invalid design, even manual intervention cannot start the development process.
+**On 2026-12-26, `0.1.0.6` passed [all 24 checks](acceptance.md) and independent review. P04–P10 remain `NOT_RUN`.** [Batch A](feasibility.md) established the scope. After [site delivery](windows-runner.md), [five live roles](roles.md) completed coding, configuration-only and defect-return scenarios. [Negative cases](design-gate.md) covered invalid designs, manual advance and approval boundaries.
 
 ## Five approved decisions
 
@@ -18,7 +18,7 @@ Implementation follows the handoffs below. Approval excludes releases, customer 
 
 ## Architecture and ownership
 
-The baseline is [P02 `0.1.0.5`](../p02/acceptance.md). The starting development line `develop/0.1.0` at `3db8036` pins fork `b9d34b99`. Windows validation covered manual, single-node read-only calls. P03 will establish capability gaps before deciding which code needs changing. Freeze the actual acceptance candidate separately.
+[P02 `0.1.0.5`](../p02/acceptance.md) on `develop/0.1.0` at `3db8036` pinned fork `b9d34b99`. The P03 plan joined that development line at `e325615`. Verification pinned parent branch `codex/p03` at `fbb631d` and fork `29fd7f63`. The acceptance record follows in a separate commit.
 
 - **Kylin Linux** reuses `$HOME/tiyloop/dev`, Rootless Docker, MySQL and LoopForge. The workbench manages projects, roles, LOOPs, approvals and history. The platform can operate independently of GitHub. Windows A connects through the existing SSH loopback forward and handles model and public search access. [Deployment and rollback](windows-runner.md)
 - **Workflow control** uses [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) workflows, scripts, conditional routing and human nodes. The controller tracks revisions, dependencies and the current candidate. No sixth resident model, second queue, database or rules service is needed.
@@ -75,3 +75,19 @@ The owners below build and verify P03. See [role collaboration](roles.md) for th
 These are planning estimates. Report incremental effort, cumulative effort, forecast to completion and reasons for variance after each batch and fix/retest cycle. Re-estimate after T04. Return failures to the owning task. Reassess impact and retest after candidate changes. Never combine passing records across candidates.
 
 T12 can recommend P04 only after all [24 checks](acceptance.md) pass and T11 independently confirms the evidence. P04 examines focus and corrections. P05 covers real CI, commits, repeat review and cancellation. P10 self-development requires P01–P05 to pass. Native Windows CI belongs to P06. See the [overall sequence](../acceptance.md).
+
+## T12 effort review
+
+Completed work represents an estimated **142 equivalent person-hours**, with zero remaining. The estimate includes diagnosis and retesting by area of work. It does not add parallel agent runtime, impose a cap or establish actual charges.
+
+| Tasks | Increment | Cumulative | Main work |
+| --- | ---: | ---: | --- |
+| T01–T04 | 15 | 15 | Open-source research and three probes at 2, 5, 3 and 5 |
+| T05–T07 | 51 | 66 | Roles, design checks and approval at 18, 22 and 11 |
+| T08 | 43 | 109 | Local integration and corrections 39, build and site delivery 4 |
+| T09 | 11 | 120 | Four completed workflows, one queue cancellation and six targeted retries |
+| T10 | 10 | 130 | Fault injection, approvals and cross-platform retests |
+| T11 | 9 | 139 | Independent review, supplemental redispatch, P01/P02 regressions and recovery |
+| T12 | 3 | 142 | Version reconciliation, evidence index and bilingual reports |
+
+The total exceeded the initial upper estimate by two equivalent person-hours and falls within the 137–155 projected after T08 local integration. Extra work concentrated on Git write scope, host process exit evidence, invalidation, targeted retries and live handoff review. All 24 checks passed. P04 discussion can now address focus and correction experiments.
