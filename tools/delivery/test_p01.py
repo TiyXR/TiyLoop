@@ -16,6 +16,7 @@ from . import p01
 
 
 SOURCE = "ocidir://./source"
+PYTHON_BODY = b"\nraise AssertionError('Do not execute during packaging')\n\n"
 
 
 def blob(layout, digest):
@@ -69,10 +70,15 @@ class Delivery(unittest.TestCase):
         cls.cases = {}
         for i, letter in enumerate("ABC"):
             if letter != "C":  # Only the installer changes from A to B.
+                script = (b"#!/usr/bin/env bash\nset -euo pipefail\n"
+                          b'cd "$(dirname "$0")/.."\n'
+                          b"""python3 - "$@" <<'PY'\n""" + PYTHON_BODY + b"PY\n")
+                if letter == "B":
+                    script += b"echo changed\n"  # Kylin cannot omit extra shell steps.
                 with tarfile.open(root / "install.tar", "w") as archive:
-                    item = tarfile.TarInfo("version")
-                    item.size = 1
-                    archive.addfile(item, BytesIO(letter.encode()))
+                    item = tarfile.TarInfo("scripts/configure.sh")
+                    item.size = len(script)
+                    archive.addfile(item, BytesIO(script))
                 install = put("install" + letter, "install.tar", "application/x-tar")
             if letter != "B":  # Only the application layer changes from B to C.
                 add_layer(letter, "base")
@@ -111,19 +117,29 @@ class Delivery(unittest.TestCase):
             p01.fetch(version, digest, cache, self.regctl, SOURCE)
         return reused
 
-    def check_output(self, cache, letter):
+    def export_cli(self, version, digest, cache, output, *options):
+        args = ["p01.py", "export", "--version", version, "--candidate", digest, "--cache", str(cache),
+                "--output", str(output), "--regctl", str(self.regctl), *options]
+        with patch("sys.argv", args), redirect_stdout(StringIO()) as log:
+            p01.main()
+        return log.getvalue().strip()
+
+    def check_output(self, cache, letter, *options):
         version, digest, data = self.cases[letter]
         with TemporaryDirectory(dir=self.root) as target:
             out = Path(target) / "package"
-            with redirect_stdout(StringIO()) as log:
-                p01.export(version, digest, cache, self.regctl, out)
+            log = self.export_cli(version, digest, cache, out, *options)
             files = {p.name: p.read_bytes() for p in out.iterdir()}
         sums = files.pop("SHA256SUMS")
-        self.assertEqual(log.getvalue().strip(), sha256(sums).hexdigest() + "  SHA256SUMS")
+        self.assertEqual(log, sha256(sums).hexdigest() + "  SHA256SUMS")
         self.assertCountEqual(sums.decode().splitlines(),
                               [sha256(v).hexdigest() + "  " + k for k, v in files.items()])
         record = json.loads(files["version.json"])
         payload = ("install.tar", "mysql.tar", "loopforge.tar", "INSTALL.md")
+        if "--kylin" in options:
+            payload += ("configure.py",)
+            self.assertEqual(record.pop("install_mode"), "kylin")
+            self.assertEqual(files["configure.py"], PYTHON_BODY)
         self.assertEqual(set(files), {*payload, "version.json"})
         expected = {k: dict(sha256=sha256(files[k]).hexdigest(), bytes=len(files[k])) for k in payload}
         self.assertEqual(record, dict(data, candidate=digest, version=version, parent=self.parent,
@@ -160,6 +176,18 @@ class Delivery(unittest.TestCase):
                                       full_blob_bytes=sum(blob(cache, d).stat().st_size for d in required),
                                       withheld_bytes=reused, cache_bytes=size(cache), package_bytes=package)))
 
+    def test_kylin(self):
+        cache = self.root / "kylin"
+        self.fetch(cache, "A")
+        self.check_output(cache, "A", "--kylin")
+        self.fetch(cache, "B")
+        version, digest, _ = self.cases["B"]
+        output = self.root / "unsupported"
+        with self.assertRaisesRegex(ValueError, "Unexpected Python block"):
+            p01.export(version, digest, cache, self.regctl, output, kylin=True)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(self.root.glob(".p01-*")))
+
     def test_historical_parent(self):
         cache = self.root / "history"
         old, current = self.parent, "c" * 40
@@ -193,10 +221,10 @@ class Delivery(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p01.export(version, digest, cache, self.regctl, output, parent=wrong)
                 self.assertFalse(output.exists())
-            args = ["p01.py", "export", "--parent", old, "--version", version, "--candidate", digest,
-                    "--cache", str(cache), "--output", str(output), "--regctl", str(self.regctl)]
-            with patch("sys.argv", args), redirect_stdout(StringIO()):
-                p01.main()
+            with self.assertRaisesRegex(ValueError, "Kylin installation instructions"):
+                p01.export(version, digest, cache, self.regctl, output, parent=old, kylin=True)
+            self.assertFalse(output.exists())
+            self.export_cli(version, digest, cache, output, "--parent", old)
             record = json.loads((output / "version.json").read_bytes())
             self.assertEqual((record["parent"], record["gitlink"]), (old, self.fork))
             self.assertEqual((output / "INSTALL.md").read_bytes(), guide)
