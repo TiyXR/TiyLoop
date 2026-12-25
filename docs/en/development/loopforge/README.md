@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/README.md)
 
-**TiyLoop maintains its own fork of Tencent LoopForge.** P01 and [P02](p02/acceptance.md) passed. The Kylin Linux platform supports Linux execution and manual read-only Codex tasks on a personal Windows Runner. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
+**TiyLoop maintains its own fork of Tencent LoopForge.** P01, [P02](p02/acceptance.md) and [P03](p03/acceptance.md) passed. The Kylin platform verified single-node read-only tasks and five-role workflows on a personal Windows Runner. [P04](p04/README.md) will test focus and correction. The parent pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
 
 | Decision | Guide |
 | --- | --- |
@@ -11,6 +11,7 @@
 | How to deliver the first offline package, assign tasks and decide acceptance | [P01 plan](p01/README.md) · [17 checks](p01/acceptance.md) |
 | How to support Windows execution and reuse Codex sign-in | [P02 plan](p02/README.md) · [Port](p02/windows-runner.md) · [Login](p02/codex-login.md) · [18 checks](p02/acceptance.md) |
 | How to validate designs before coding and coordinate five roles | [P03 plan](p03/README.md) · [Roles](p03/roles.md) · [Design checks](p03/design-gate.md) · [24 checks](p03/acceptance.md) |
+| How to protect agent focus and correct drift | [P04 plan](p04/README.md) · [Inputs and handoffs](p04/focus.md) · [Corrections](p04/correction.md) · [Workbench](p04/workbench.md) · [24 checks](p04/acceptance.md) |
 | When the platform can develop TiyLoop | [P01–P10 validation and acceptance](acceptance.md) |
 
 ## Product scope
@@ -51,7 +52,7 @@ Follow one chain from business task revision to issue, task, run, branch and com
 
 ## Workflow and focus
 
-The workflow defines five roles. Every feature requires design. The controller schedules nodes and dependencies against the current revision. Use LoopForge's [role configuration](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md#L93-L100), workflows and existing CI to apply the [design and review rules](../../agents/service-scope.md). P03 must demonstrate that development cannot begin without design. A reminder in a developer prompt is insufficient.
+The workflow defines five roles. Every feature requires design. The controller schedules nodes and dependencies against the current revision. Use LoopForge's [role configuration](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md#L93-L100), workflows and existing CI to apply the [design and review rules](../../agents/service-scope.md). P03 verified that development cannot begin without a valid design. A reminder in a developer prompt is insufficient.
 
 1. **Analysis** defines the objective, exclusions, service and acceptance conditions. Split cross-service work into linked tasks.
 2. **Design** is a required predecessor to development. Research existing capabilities and mature open source online. Provide the choice with sources, custom scope, removal list and verification plan. Brief decisions suffice for small changes. Return incomplete, stale or unsupported decisions to design before dispatch. Skip coding when configuration suffices.
@@ -59,7 +60,7 @@ The workflow defines five roles. Every feature requires design. The controller s
 4. **Independent review** checks the pinned diff against the design, quality expectations and removal list in a fresh session. Record unrelated issues separately.
 5. **Testing** compares actual CI results against acceptance criteria. Return only counterexamples and necessary log excerpts. Retest and review the corrected commit. Human acceptance requires real results even if someone manually advances a node.
 
-The [prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149) includes run input and [nonempty direct predecessor outputs](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189). Keep handoffs short. Store long logs, raw material and earlier discussions as optional artifacts. State which instruction a correction supersedes. Stop and analyze repeated failures. Restart a drifting session from the latest brief. P04 checks what actually reached the model.
+The [generic prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149) includes run input and [nonempty direct predecessor outputs](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189). The [Windows role path](p04/technical.md) selects its own handoff artifacts. Both should pass only current conclusions and references. Record which requirement a correction supersedes. Stop and reassess after two consecutive failures with the same cause. P04 uses [three comparison groups](p04/experiments.md) to check client input, controlled reads and behavior.
 
 ## Selection and transition
 

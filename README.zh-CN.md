@@ -4,7 +4,7 @@
 
 TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈或主动需求出发，经 AI 研发、独立评审、真实构建和发布审批，追踪到客户现场实际生效的版本。
 
-**P01 和 [P02](docs/zh-CN/development/loopforge/p02/acceptance.md) 已通过。** 在麒麟工作台上，操作者可手动指定 Windows 个人执行机，复用本机 ChatGPT 登录完成单节点只读任务。 已用 `integrations/loopforge` 固定[团队 Fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) 的提交。可用[制包工具](tools/delivery/README.md)下载候选并导出离线包。[P01 验收](docs/zh-CN/development/loopforge/p01/acceptance.md)覆盖安装和独立运行，验收使用上游界面。
+**P01、[P02](docs/zh-CN/development/loopforge/p02/acceptance.md) 和 [P03](docs/zh-CN/development/loopforge/p03/acceptance.md) 已通过。[P04](docs/zh-CN/development/loopforge/p04/README.md) 待执行。** 操作者已从麒麟工作台发起五角色流程，在 Windows 个人执行机上复用本机 ChatGPT 登录完成验证。主仓以 `integrations/loopforge` 固定[团队 Fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) 的提交。[制包工具](tools/delivery/README.md)可下载候选并导出离线包。[P01 验收](docs/zh-CN/development/loopforge/p01/acceptance.md)覆盖安装和独立运行，验收使用上游界面。
 
 **GitHub 只用于 TiyLoop 自身研发。** 团队通过版本化离线包交付。平台安装、运行、升级、回退和产品管理均在本地完成，不依赖 GitHub 或 GHCR。模型服务单独配置。
 
@@ -19,6 +19,7 @@ TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈
 | [P01 实施计划](docs/zh-CN/development/loopforge/p01/README.md) · [17 项验收](docs/zh-CN/development/loopforge/p01/acceptance.md) | 如何把团队 Fork 部署到本地并验证不依赖 GitHub？ |
 | [P02 技术方案](docs/zh-CN/development/loopforge/p02/README.md) · [18 项验收](docs/zh-CN/development/loopforge/p02/acceptance.md) | 如何通过 Windows 原生 Runner 复用本机 Codex 登录？ |
 | [P03 方案](docs/zh-CN/development/loopforge/p03/README.md) · [24 项验收](docs/zh-CN/development/loopforge/p03/acceptance.md) | 如何让五个 Agent 协作，并在设计失效时阻止开发？ |
+| [P04 方案](docs/zh-CN/development/loopforge/p04/README.md) · [24 项验收](docs/zh-CN/development/loopforge/p04/acceptance.md) | 如何保护 Agent 注意力、发现目标偏离并验证纠正结果？ |
 | [P01–P10 验证计划与验收标准](docs/zh-CN/development/loopforge/acceptance.md) | 何时可以用这套平台开发 TiyLoop 自身？ |
 
 [全部设计文档](docs/zh-CN/README.md) · [开发规则](AGENTS.md)

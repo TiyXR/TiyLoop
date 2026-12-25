@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.zh-CN.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/README.md)
 
-**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 和 [P02](p02/acceptance.md) 已通过。麒麟 Linux 平台支持 Linux 执行和 Windows 个人执行机上的手动 Codex 只读任务。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
+**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01、[P02](p02/acceptance.md) 和 [P03](p03/acceptance.md) 已通过。麒麟平台已在 Windows 个人执行机上验证单节点只读任务和五角色协作。[P04](p04/README.md) 将验证注意力与目标纠正。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
 
 | 要做的决定 | 阅读入口 |
 | --- | --- |
@@ -11,6 +11,7 @@
 | 如何交付第一个离线包、分配任务和判定通过 | [P01 计划](p01/README.md) · [17 项验收](p01/acceptance.md) |
 | 如何适配 Windows 执行机并复用 Codex 登录 | [P02 方案](p02/README.md) · [移植](p02/windows-runner.md) · [登录](p02/codex-login.md) · [18 项验收](p02/acceptance.md) |
 | 如何在编码前核实设计并安排五个角色协作 | [P03 计划](p03/README.md) · [角色](p03/roles.md) · [设计检查](p03/design-gate.md) · [24 项验收](p03/acceptance.md) |
+| 如何保护 Agent 注意力并纠正偏离 | [P04 计划](p04/README.md) · [输入与交接](p04/focus.md) · [纠正](p04/correction.md) · [工作台](p04/workbench.md) · [24 项验收](p04/acceptance.md) |
 | 如何判断可以用它开发 TiyLoop | [P01–P10 验证计划和验收标准](acceptance.md) |
 
 ## 产品范围
@@ -51,7 +52,7 @@ flowchart TD
 
 ## 工作流与注意力
 
-功能研发流程设五个角色，所有功能都经过设计。主控按当前需求修订安排节点和依赖，优先用 LoopForge 的[角色配置](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md#L93-L100)、流程和现有 CI 执行[设计与评审规则](../../agents/service-scope.md)。P03 核实缺少有效设计时开发节点不会启动。仅在提示词中提醒开发者自行检查，不能满足这一要求。
+功能研发流程设五个角色，所有功能都经过设计。主控按当前需求修订安排节点和依赖，优先用 LoopForge 的[角色配置](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md#L93-L100)、流程和现有 CI 执行[设计与评审规则](../../agents/service-scope.md)。P03 已验证缺少有效设计时开发节点不会启动。仅在提示词中提醒开发者自行检查，不能满足这一要求。
 
 1. **需求分析**明确目标、非目标、服务范围和验收条件，拆出跨服务任务。
 2. **设计**是开发的必经前置节点。联网核查现有能力和成熟开源方案，交付带来源的选型、自研边界、清理清单和验证办法。小任务可用短结论。缺项、过期或无依据时退回设计，不能派发开发。仅需配置时不再安排编码。
@@ -59,7 +60,7 @@ flowchart TD
 4. **独立评审**用新会话核对固定提交、设计结论、代码质量和旧路径清理。无关问题单独记录。
 5. **测试**核对实际 CI 与验收条件。失败时只交回反例和必要日志，修正后重测并重新评审。人工确认候选时查看实际结果，手动推进节点不能代替检查通过。
 
-[上游提示词实现](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149)会自动带入本次输入及[直接前驱的非空输出](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189)。节点输出只写下一步所需的简报，大段日志、原始材料和历史讨论存为可按需读取的产物。更新要求时指出替代了哪条旧约束。反复失败先停下分析，偏离目标时从最新简报重开会话。P04 检查实际送达的内容。
+[上游通用提示词](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149)会汇入本次输入和[直接前驱的非空输出](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189)。[Windows 五角色路径](p04/technical.md)单独选择交接产物。两条路径都应只传当前必要结论和引用。用户更正时标明替代关系，同因连续失败两次后停止原方案并重新分析。P04 通过[三组对照](p04/experiments.md)核对客户端实发输入、受控读取和实际行为。
 
 ## 技术取舍和迁移
 

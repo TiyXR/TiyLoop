@@ -29,6 +29,16 @@
 - [Design artifacts, dispatch prerequisites, rules and per-issue approval](development/loopforge/p03/design-gate.md)
 - [P03-01 through P03-24 criteria and evidence](development/loopforge/p03/acceptance.md)
 
+## P04 · Agent focus and course correction
+
+- [Five decisions, twelve tasks and effort](development/loopforge/p04/README.md)
+- [Technical choices, existing capabilities and deployment](development/loopforge/p04/technical.md)
+- [Four context layers, role briefs and advisory budgets](development/loopforge/p04/focus.md)
+- [Drift checks, repeated failures and revised requirements](development/loopforge/p04/correction.md)
+- [Workbench run details, actions and event waits](development/loopforge/p04/workbench.md)
+- [Synthetic inputs and three comparison groups](development/loopforge/p04/experiments.md)
+- [P04-01 through P04-24 criteria and evidence](development/loopforge/p04/acceptance.md)
+
 ## Validation and development
 
 - [Kylin Linux, Rootless Docker, Codex and Windows CI deployment](development/loopforge/deployment.md)

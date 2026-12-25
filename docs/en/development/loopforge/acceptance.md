@@ -37,7 +37,7 @@ Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.m
 
 ### P03　Five roles and prerequisites for development
 
-**Passed on 2026-12-26.** Candidate `0.1.0.6` completed [twelve tasks](p03/README.md) and [24 checks](p03/acceptance.md). After [feasibility work](p03/feasibility.md), the [Windows Runner](p03/windows-runner.md) ran [five roles](p03/roles.md). [Design prerequisites](p03/design-gate.md) covered invalidation, retries and a per-issue approval exercise. Real security exceptions remain blocked. Independent review passed. P04 is ready for discussion.
+**Passed on 2026-12-26.** Candidate `0.1.0.6` completed [twelve tasks](p03/README.md) and [24 checks](p03/acceptance.md). After [feasibility work](p03/feasibility.md), the [Windows Runner](p03/windows-runner.md) ran [five roles](p03/roles.md). [Design prerequisites](p03/design-gate.md) covered invalidation, retries and a per-issue approval exercise. Real security exceptions remain blocked. Independent review passed. The prerequisites for P04 are satisfied.
 
 Connect an authorized repository in the workspace and select a template with analysis, design, development, independent review and testing. Each role has its own prompt, rules, inputs, outputs and execution record. Exercise [design decisions and security exceptions](../../agents/service-scope.md) on a small task. Configure and test the development node's dependency on the current design artifact.
 
@@ -53,6 +53,8 @@ Connect an authorized repository in the workspace and select a template with ana
 **Evidence** includes setup steps, role and workflow versions, execution and session IDs, design summary, sources and artifact index, rework and waiting states, and issue-specific review and approval records linked to candidates.
 
 ### P04　Attention, corrections and rules
+
+**Five decisions confirmed. All 24 checks are `NOT_RUN`.** Follow [twelve tasks](p04/README.md) to probe [existing capabilities](p04/technical.md) and verify [layered input](p04/focus.md), [correction](p04/correction.md) and the [workbench](p04/workbench.md). Run [three live comparison groups](p04/experiments.md) at least three times each. P05 requires [all 24 checks](p04/acceptance.md) and independent review.
 
 Follow [rule synchronization](fork.md) to check actual inputs in separate clean parent and fork sessions. Prepare a required rule, a relevant marker, a superseded instruction, an unrelated defect and a marker found only in an unrelated long log. Pass only a brief and artifact references from the preceding node. Simulate missing or stale rules, a user correction, repeated failure and a drifting session.
 

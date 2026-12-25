@@ -1,0 +1,35 @@
+# P04 technical design and deployment scope
+
+[Plan](README.md) · [Focus](focus.md) · [Corrections](correction.md) · [Workbench](workbench.md) · [Experiments](experiments.md) · [24 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p04/technical.md)
+
+**Design boundary.** Continue with the [P03 Windows Runner](../p03/windows-runner.md). The parent owns role contracts, experiments and verdicts. Close demonstrated gaps in the existing workflow, Runner and workbench in the fork. Deploy no second scheduling, storage, retrieval or evaluation service.
+
+## Trace the existing path first
+
+| Pinned P03 source | Existing behavior | Question for P04 |
+| --- | --- | --- |
+| [Role assembly](../../../../../contracts/loopforge/roles/assemble.py) and [rule binding](../../../../../contracts/loopforge/roles/registry.json) | Publish a brief, five roles and common rules with one attempt per node by default | Represent exclusions, supersession, stop conditions and references while keeping legacy template versions explicit |
+| [Role inputs](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/domain/windows_delivery.go) | Select current requirements, design, candidate and feedback. Test input excludes developer claims and review conclusions | Check design bodies, shared inputs and retry feedback for distractions, obsolete instructions and review answers |
+| [Host binding](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/runtime/windows_codex_binding.go) and [command assembly](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/runtime/windows_codex.go) | Use a private HOME, role permissions, file references, `developer_instructions` and standard input | Check instructions and stdin after final assembly. Separate submitted bodies, references and later tool results |
+| [Tool events](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/runtime/windows_codex_tools.go) | Check command event order and retain command digest and exit code | Identify controlled reads with provable content and extent, and operations with invocation evidence only |
+| [Retry checks](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/domain/windows_role_retry.go) | Target retries after failure and confirmed exit. Changed briefs or redesign after a commit require fresh preflight | Preserve those checks. Test recurring failures, late results after invalidation and linked runs |
+
+Test [generic prompt assembly](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go) separately from the Windows role path. Check expansion of predecessor output, explicit artifact placeholders, shared inputs and retry feedback on each applicable path.
+
+**Check two instruction paths.** Use [AGENTS.md discovery](https://developers.openai.com/codex/guides/agents-md/) to verify the files and overrides active in a fresh session in each repository. The P03 Windows executor sets `project_doc_max_bytes=0`. Its [role assembly](https://github.com/TiyXR/LoopForge/blob/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd/internal/runtime/windows_codex_role.go) combines the bound rules and role prompt. Verify sources, versions, priorities and final instruction digests for each path. File presence or one explicit read cannot prove both paths loaded the instructions.
+
+## Technology choices
+
+These references guide probes. At T01 the design agent must research exact versions, maintenance, licenses, compatibility, configuration, alternatives and operating cost online. Record rationale, missing behavior and removals. When adopting an existing implementation, remove superseded code, entry points, configuration, dependencies and obsolete tests while preserving behavioral coverage.
+
+- **Orchestration.** Prefer [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) and the current fork for [runs, artifacts, events and human actions](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md). Preserve [MIT and third-party notices](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE). Native run evaluation is manual after termination. Dispatch decisions must happen earlier.
+- **Execution.** Keep [non-interactive Codex](https://developers.openai.com/codex/noninteractive/) with `codex exec --json` and structured output. Probe command results, file changes and call correlation against the [CLI 0.179.0 event definitions](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs). Separate client upgrades from experiment variables. Keep [P02 attribution levels](../p02/acceptance.md).
+- **Observation.** Probe [Codex Hooks](https://learn.chatgpt.com/docs/hooks) for `PreToolUse` and `PostToolUse` under the pinned version and temporary HOME. Include missing events, errors and timeouts. Document gaps. Keep enforcement at boundaries controlled by the platform and Runner. No mandatory new Skill or custom authorization system is needed.
+- **Tests.** Prefer existing Go tests, Python `unittest` and Playwright. Use [Go testing/synctest](https://pkg.go.dev/testing/synctest) for in-process backoff and timers and [Playwright Clock](https://playwright.dev/docs/api/class-clock) for UI timing. Check live connections, disconnections and process exit separately. Consider [Promptfoo assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/) only if existing assertions leave an evaluation gap.
+
+## Deployment and versions
+
+1. Reuse the [local deployment](../deployment.md). On Kylin use the existing Rootless Docker stack, MySQL and application under `$HOME/tiyloop/dev` only. Run the native Runner and Gate in the owner session on Windows A with the existing loopback tunnel and [local login](../p02/codex-login.md). Serialize role calls and start a fresh session per attempt. Never silently switch machine, account, model or authentication.
+2. Follow [workspace rules](../../../agents/git-workspaces.md). Keep small synthetic inputs on a local task branch and in ignored storage. Use infrastructure for isolation, identity, processes and networking. Apply [per-issue exceptions](../../../agents/service-scope.md) to serious gaps. Keep experiment results, accounts, task sources, logs and credentials out of public searches and GitHub.
+3. At T08 pin the parent commit, gitlink, fork, package digest, Runner, Gate, CLI, roles, rules, brief and test entry. Use the existing offline packaging and in-place upgrade path if an update is needed. Pause dispatch and check active tasks before switching. Test model-free paths and old templates first. Pause again before rollback and check application, data and role compatibility.
+4. At close verify no pending tasks, old processes, temporary HOME or test listeners remain. Stop the temporary tunnel and recheck the original login. Keep traceable run and candidate records. Retest affected checks and repeat independent review after a version or template change.

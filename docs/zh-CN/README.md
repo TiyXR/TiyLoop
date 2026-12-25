@@ -29,6 +29,16 @@
 - [设计产物、派发条件、规则与逐项审批](development/loopforge/p03/design-gate.md)
 - [P03-01 至 P03-24 验收条件与证据](development/loopforge/p03/acceptance.md)
 
+## P04 · Agent 注意力保护与目标纠正
+
+- [五项决定、十二个任务与工时](development/loopforge/p04/README.md)
+- [技术选型、现有能力与部署](development/loopforge/p04/technical.md)
+- [四层上下文、角色简报与建议预算](development/loopforge/p04/focus.md)
+- [偏离检查、失败重析和需求更正](development/loopforge/p04/correction.md)
+- [工作台运行详情、管理操作与事件等待](development/loopforge/p04/workbench.md)
+- [合成材料与三组对照实验](development/loopforge/p04/experiments.md)
+- [P04-01 至 P04-24 验收条件与证据](development/loopforge/p04/acceptance.md)
+
 ## 验证与开发
 
 - [麒麟 Linux、Rootless Docker、Codex 与 Windows CI 部署](development/loopforge/deployment.md)
