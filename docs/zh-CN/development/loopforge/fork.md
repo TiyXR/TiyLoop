@@ -1,0 +1,49 @@
+# LoopForge Fork、主仓库引用与界面
+
+[架构调整](README.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/fork.md)
+
+**TiyLoop 拥有自己的长期开发分支和界面。** 采用一个团队维护的 GitHub Fork。主仓库用 Git 子模块引用该 Fork 的开发分支，每个可交付版本固定一个已验证的提交。以下组织、路径和分支名为建议值，尚未建立远端仓库或子模块。
+
+## 两个仓库如何配合
+
+| 位置 | 建议约定 | 责任 |
+| --- | --- | --- |
+| 腾讯上游 | `upstream = Tencent/LoopForge` | 只读跟踪正式标签、变更说明和修复。首个基线为 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6)，提交 `86bcbcd7cc033f259ff92d69694b8f1561e48445` |
+| 团队 Fork | `origin = TiyXR/LoopForge`，长期分支 `codex/tiyloop` | 从上述标签起步，维护界面、必要的接口适配和回归测试。在 `codex/lf-<任务>` 上按功能提交 |
+| TiyLoop 主仓库 | `integrations/loopforge` | 维护业务服务、部署、契约、文档和子模块指针。主仓库的 `origin` 保持不变 |
+
+拟议的 `.gitmodules` 片段如下。实施时先确认仓库归属、可见性与实际地址。当前文档不创建这些文件。
+
+```ini
+[submodule "loopforge"]
+    path = integrations/loopforge
+    url = https://github.com/TiyXR/LoopForge.git
+    branch = codex/tiyloop
+```
+
+- [`branch`](https://git-scm.com/docs/gitmodules) 指定主动查询更新时跟踪的分支。主仓库的 Git 树条目（gitlink）记录准确的 Fork 提交。正常构建只在需要该组件且工作区获准时使用 [`git submodule update --init --checkout -- integrations/loopforge`](https://git-scm.com/docs/git-submodule)。核对主仓库 `git ls-tree HEAD -- integrations/loopforge` 的 `160000` 提交与子模块 `HEAD` 一致。禁止在日常构建或部署中自动运行 `--remote`。
+- 修改 Fork 时先切任务分支，避免在子模块的分离头指针上工作。一个任务只有一个写入者。主仓库与 Fork 的修改分别提交、评审，跨仓变更用同一需求编号关联。主仓库只提交指针及自身变更，不复制上游源码。
+- 本地候选可先用精确提交联调。确认推送后，先保证 Fork 发布给团队的分支包含目标提交且 CI 可取回，再提交或发布依赖它的主仓库指针。不得让共享主仓库引用只存在于个人电脑的提交。发布记录关联上游标签、Fork 提交、主仓库提交和镜像摘要。
+
+## 界面如何形成 TiyLoop 自己的风格
+
+在 Fork 的 [`web/`](https://github.com/Tencent/LoopForge/tree/v0.4.6/web) 中集中维护品牌资源、主题样式和导航。以[产品工作流](../../overview/product.md)安排信息层级，中文优先，保留英文入口。具体配色和组件样式在设计稿中确认。
+
+| 界面 | TiyLoop 定制范围 | 沿用的能力 |
+| --- | --- | --- |
+| 登录与工作台 | 产品标识、字体、色彩、间距、导航、当前产品与维护线、待处理事项 | 原有登录、团队和项目能力 |
+| 研发任务与运行详情 | 突出目标、服务范围、当前角色、阻塞原因、提交、测试与审批。长日志默认折叠 | 流程设计器、运行事件、产物、退回和重试 |
+| 客户与交付 | 按客户、问题、版本、投放和实际生效组织业务页面 | 从 TiyLoop 业务 API 读取记录，关联同一次 LoopForge 运行 |
+
+保持一套面向用户的导航。优先使用现有主题入口和独立样式资源，避免大面积改写上游模板。业务规则归主仓库，界面定制与上游更新分别提交。保留 [MIT 许可及第三方声明](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE)，产品标识使用自有资源。仅为改品牌不复制调度器、登录流程或审批引擎。
+
+## 何时合入腾讯的修改
+
+1. **选择时机。** 关注[发布记录](https://github.com/Tencent/LoopForge/releases)和[升级说明](https://github.com/Tencent/LoopForge/blob/v0.4.6/CHANGELOG.md)。新版本解决实际问题、带来所需功能或修复关键缺陷时评估，日常不自动跟随上游主分支。
+2. **独立集成。** 在 Fork 获取上游标签，检查前后差异、API、Runner、数据库迁移、许可证和本地界面改动。从当前 `codex/tiyloop` 建 `codex/lf-sync-<版本>`，合并选定的上游标签并保留合并历史。紧急单项修复可挑选明确的提交并记录来源。禁止强制覆盖长期分支。参考 [GitHub Fork 同步机制](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。
+3. **解决冲突。** 对照上游行为与 TiyLoop 需求逐处处理，重点检查样式、导航、翻译、登录、审批和 API。运行上游检查、相关 [P01–P10](acceptance.md) 和界面回归。对照同一组数据检查桌面和窄屏上的登录、任务、运行、审批及错误状态。结果附版本、截图和阻断项。
+4. **晋级与回退。** 评审通过后按授权合入 Fork 长期分支，验证最终提交构建的镜像，再单独更新主仓库指针。失败则保持原指针。已切换时用新提交回退指针、恢复匹配镜像。数据库不兼容时先按[部署回退方案](deployment.md)处理，禁止仅换旧程序强行启动。
+
+---
+
+[← 架构调整](README.md) · [部署方案 →](deployment.md)

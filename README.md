@@ -1,0 +1,44 @@
+# TiyLoop
+
+**English** · [简体中文](README.zh-CN.md)
+
+TiyLoop is a self-hosted AI software delivery platform for small and midsize teams. Follow a customer report or a planned feature through development, independent review, real builds and release approval to the version actually running at each site.
+
+**Design baseline.** The project is restarting with a team-maintained fork of Tencent LoopForge and a TiyLoop interface. This revision contains documentation only. The fork, submodule, deployment and P01–P10 validation are pending.
+
+| Start here | Decision |
+| --- | --- |
+| [Product and workflows](docs/en/overview/product.md) | Which decisions belong to maintainers and customers? |
+| [Architecture](docs/en/development/loopforge/README.md) | Which responsibilities belong to TiyLoop, LoopForge, Git and CI? |
+| [Fork and interface](docs/en/development/loopforge/fork.md) | How will the parent pin a revision and take upstream fixes? |
+| [Deployment](docs/en/development/loopforge/deployment.md) | Where will the platform, Codex and native Windows builds run? |
+| [P01–P10](docs/en/development/loopforge/acceptance.md) | What must pass before using this platform to develop TiyLoop? |
+
+[All design documents](docs/en/README.md) · [Contributor rules](AGENTS.md)
+
+<details>
+<summary>MIT license</summary>
+
+MIT License
+
+Copyright (c) 2026 TiyXR and TiyLoop contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+</details>
