@@ -2,7 +2,7 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**On the third candidate, `0.1.0.3`, P02-09 passed, 10 failed and 11 and 16 remain blocked.** All 19 fields matched. The selected machine claimed the task once. The CLI reported a command start without confirming a complete read. Cleanup and retained sign-in cover only the failure path. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**On candidate `0.1.0.4` in attempt four, P02-09 passed. Checks 10, 11 and 16 remain BLOCKED.** All 19 fields matched and there was one claim. The CLI read the full material and the answer digest matched. The platform failed the run because the thread lacked actual model and effort evidence. It did not retain the final text or verify the Gate file on disk. Failure cleanup and the original sign-in were verified. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
 
 ## Common fixture and observations
 

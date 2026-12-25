@@ -39,6 +39,12 @@
 - 第二轮 `0.1.0.2`（`f252bc97`）在命令开始前拒绝了一个未支持的事件项。无读取或用量分组。现场分类未保留具体类型。空登录回环复现官方 CLI 的 [Code Mode 包装](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L387-L476)和 [MXC 临时目录警告](https://github.com/openai/codex/issues/59856)，无法由此断言两次现场失败的具体原因。
 - 第三轮 `0.1.0.3`（`d7aa4a5f`）使用同版 Windows Runner、内置 Gate 和麒麟平台。19 项一致，只派发一次。沙箱检查退出 0，命令开始后材料核验失败（`material_read`），CLI 退出 1。无成功读取事件、Gate 或答案。无法从分类确定具体不符项。同线程用量仍缺失，不推断实际模型或计费。原登录和源材料未变，临时 HOME 和监听消失，机主重新探测后同机清理成功。
 
+### 第四轮同线程证据
+
+- 同源候选 `0.1.0.4` 在首次预检发现角色版本未递增，未派发。按[工作台保存方式](https://github.com/TiyXR/LoopForge/blob/24769fd60957f98979926747d71ec13a5e46ef37/web/app/agents.js#L694)补正为第 2 版。仅更新读取说明及虚构批次，指定 [Get-Content](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-content) 原生命令，不更改 [PowerShell 语言限制](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_language_modes)。重新预检 19 项后手动执行一次。两个进程均退出 0，读取内容与输入摘要一致，CLI 的 Gate 事件与最终答复成对，实际单行摘要与独立预期一致。缺少落盘 Gate 文件复核和平台最终文本。
+- 有同线程 token 用量，但执行端单次 `account/usage/read` 及原 CLI 约 41 秒后的独立核对均为 `threadUsage=null`。当前认证不在[客户端的线程用量支持范围](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/protocol/src/account.rs#L70-L84)。[App Server](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/request_processors/account_processor.rs#L1353-L1435) 会将多种状态转为空值。不能倒推具体 HTTP 响应、费用或实际模型。平台终态为失败。
+- [个人任务分析](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/analytics/tasks.rs#L40-L109)与[按线程查询](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/common.rs)走不同接口。前者从本地会话列表发现任务。未扫描个人会话、转发凭据或直连内部服务。无可验证的同线程来源时继续阻塞，避免按原条件重复调用模型。
+
 ## 登录兼容与异常
 
 | 情形 | 现场处理 |

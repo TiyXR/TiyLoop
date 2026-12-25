@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Validation plan](../acceptance.md) · [Windows port](windows-runner.md) · [Login reuse](codex-login.md) · [18 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/README.md)
 
-**T01–T06 passed the interim checks without inference. T07 has run three times. The latest candidate failed the material check.** The user approved the [community port](windows-runner.md) and removed the P02 effort cap. All 18 checks and effort reports remain required. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
+**T01–T06 passed the interim checks without inference. T07 attempt four verified a real file read and answer digest. The platform withheld the result because the actual model and reasoning effort could not be verified for that thread.** The user approved the [community port](windows-runner.md) and removed the P02 effort cap. All 18 checks and effort reports remain required. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
 
 ## Five decisions
 

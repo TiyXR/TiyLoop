@@ -47,6 +47,8 @@ T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事
 - 主仓 `92ad8f2` 固定 Fork `d7aa4a5f`，对应 [Linux 构建](https://github.com/TiyXR/LoopForge/actions/runs/51782510907) 和离线包 `0.1.0.3`。双目标 5 个程序在固定前后摘要一致。Windows 49 项顶层用例各 3 次通过。
 - 官方 CLI 0.179.0 在空登录、中文路径、固定回环响应下，配合同版 Gate 验证了从实际 JSONL 到解析器的完整路径。仅在 Windows 实际任务中[直接提供 Gate](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/tests/suite/code_mode.rs#L1189-L1229)。按 ID 核对包装、读取和 Gate，仍要求通过完整材料及最终答案比对。仅兼容实测的 PowerShell 7 提示，以现有 [x/text](https://github.com/golang/text/blob/v0.44.0/encoding/simplifiedchinese/gbk.go) 校对本轮 HOME。其他本地化或工具形态可能被拒绝。
 - 前三轮结束后累计预计 75–76 人时。T08–T10 按原计划需 20 人时，另一次同规模修复复测预计 4 人时，合计 99–100 人时。按当时的 96 人时上限在第四轮修复前暂停。用户随后明确取消 P02 工时硬上限，保留全部 18 项验收与工时报告，恢复开发。
+- 第四轮主仓 `1fbf77d`、Fork `24769fd6`、[Linux 构建](https://github.com/TiyXR/LoopForge/actions/runs/51785962209)和离线包 `0.1.0.4` 同源。Windows 49 项各 3 次通过。机主再探测后同机清理完成，临时 HOME、监听和执行进程消失，原登录一致。等待脚本收到领取、完成、清理通知后复核同一任务。此记录不替代 P04。
+- 第四轮增加约 4–6 等效人时，包括官方接口调查、诊断改动、评审、回归、事件等待、角色版本修正和部署实测。累计约 79–82，后续 T08–T10 仍估 20，另计归属取证缺口。
 
 ## T01 先回答能否移植
 
