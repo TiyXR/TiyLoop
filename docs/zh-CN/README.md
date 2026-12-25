@@ -11,6 +11,6 @@
 ## 验证与开发
 
 - [麒麟 Linux、Rootless Docker、Codex 与 Windows CI 部署](development/loopforge/deployment.md)
-- [P01–P10 验收计划与证据要求](development/loopforge/acceptance.md)
-- [Agent 分工、注意力和开源复用规则](agents/service-scope.md)
+- [P01–P05 基础验收、P10 自身开发与 P06–P09 扩展验证](development/loopforge/acceptance.md)
+- [设计 Agent 选型、注意力、代码质量与安全例外审批](agents/service-scope.md)
 - [工作区、提交和合并](agents/git-workspaces.md)

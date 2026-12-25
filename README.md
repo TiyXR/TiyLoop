@@ -6,6 +6,8 @@ TiyLoop is a self-hosted AI software delivery platform for small and midsize tea
 
 **Design baseline.** The project is restarting with a team-maintained fork of Tencent LoopForge and a TiyLoop interface. This revision contains documentation only. The fork, submodule, deployment and P01–P10 validation are pending.
 
+**First real change.** After P01–P05 pass, use P10 for a small TiyLoop change. Verify P06–P09 separately for wider use. See [design decisions, code quality and security exceptions](docs/en/agents/service-scope.md).
+
 | Start here | Decision |
 | --- | --- |
 | [Product and workflows](docs/en/overview/product.md) | Which decisions belong to maintainers and customers? |

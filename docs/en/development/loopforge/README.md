@@ -12,7 +12,7 @@
 
 ## Product scope
 
-TiyLoop serves small and midsize teams, including customer sites operated by our staff. Keep the [path from feedback to on-site verification](../../overview/product.md). Prioritize focused AI context, enforceable engineering rules and verifiable code quality. Split business logic by responsibility. A service remains the default upper bound for one development agent. Deploy existing products independently and write only the missing business features and necessary integrations.
+TiyLoop serves small and midsize teams, including customer sites operated by our staff. Keep the [path from feedback to on-site verification](../../overview/product.md). Prioritize focused AI context, enforceable engineering rules and verifiable code quality. Split business logic by responsibility. A service remains the default upper bound for one development agent. Deploy existing products independently and write only the missing business features, necessary integrations and TiyLoop UI.
 
 ```mermaid
 flowchart TD
@@ -44,16 +44,22 @@ Follow one chain from business task revision to issue, task, run, branch and com
 
 ## Workflow and focus
 
-1. Analysis produces the objective, exclusions, service and acceptance conditions. Add design for complex work. Split cross-service changes into dependent tasks.
-2. Development works on the task branch and hands over the commit, change summary, risks and files to inspect. An independent reviewer examines the pinned diff in a fresh session.
-3. Testing specifies cases and checks real CI results. Scripts perform deterministic checks. Return only counterexamples and essential log excerpts. Retest and review the corrected commit before a human accepts it.
-4. The [prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149) includes run input and [nonempty direct predecessor outputs](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189). Keep handoffs short. Store long logs, raw material and earlier discussions as optional artifacts. State which instruction a correction supersedes. P04 checks what actually reached the model.
+The workflow defines five roles. Every feature requires design. The controller schedules nodes and dependencies against the current revision. Use LoopForge's [role configuration](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md#L93-L100), workflows and existing CI to apply the [design and review rules](../../agents/service-scope.md). P03 must demonstrate that development cannot begin without design. A reminder in a developer prompt is insufficient.
+
+1. **Analysis** defines the objective, exclusions, service and acceptance conditions. Split cross-service work into linked tasks.
+2. **Design** is a required predecessor to development. Research existing capabilities and mature open source online. Provide the choice with sources, custom scope, removal list and verification plan. Brief decisions suffice for small changes. Return incomplete, stale or unsupported decisions to design before dispatch. Skip coding when configuration suffices.
+3. **Development** implements the decision on the task branch. Return unsuitable choices or new dependencies to design. Hand over the commit, changes, risks and files to inspect.
+4. **Independent review** checks the pinned diff against the design, quality expectations and removal list in a fresh session. Record unrelated issues separately.
+5. **Testing** compares actual CI results against acceptance criteria. Return only counterexamples and necessary log excerpts. Retest and review the corrected commit. Human acceptance requires real results even if someone manually advances a node.
+
+The [prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L122-L149) includes run input and [nonempty direct predecessor outputs](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L179-L189). Keep handoffs short. Store long logs, raw material and earlier discussions as optional artifacts. State which instruction a correction supersedes. Stop and analyze repeated failures. Restart a drifting session from the latest brief. P04 checks what actually reached the model.
 
 ## Selection and transition
 
 - Use [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) as the first reference. Reuse roles, execution, workflows and approvals. Learn from [Symphony's isolated issue workspaces](https://github.com/openai/symphony/blob/v0.0.3/elixir/README.md). Keep Symphony, Temporal and a second dispatch queue out of this path.
-- Follow the [implementation rules](../../agents/service-scope.md). Research mature open source online. Delegate identity, credentials, access, isolation, network policy and elevation to infrastructure. Reconsider a missing capability or choose an existing provider. Never build security mechanisms into product code, scripts or tests.
-- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. The repository reset leaves deployed systems and databases untouched. Decide cutover, data treatment and initial feature work after P01–P10.
+- Use infrastructure for identity, credentials, access, isolation, network policy and elevation. Revisit requirements, configuration or existing providers first. Only a serious unresolved issue may enter the [security exception process](../../agents/service-scope.md). Each issue needs independent review and administrator approval before development. Retest, independent review and individual administrator clearance of the exact candidate must precede use.
+- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. The repository reset leaves deployed systems and databases untouched.
+- After P01–P05 pass, go straight to P10 for a small TiyLoop change. Once P10 passes, continue similar work while validating P06–P09 in parallel. Decide wider adoption, cutover and data handling after all ten pass.
 - For gaps, check upstream fixes, configuration and existing CI first. Revisit product selection only if necessary. Retain the local archive for comparison and leave 1B.4 paused.
 
 ---

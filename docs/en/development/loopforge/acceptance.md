@@ -9,9 +9,11 @@
 | Batch | Dependencies | Objective |
 | --- | --- | --- |
 | Environment | P01 → P02 | Run the fork on the actual host and call Codex with the intended account |
-| Development | P03 → P04 → P05 after P02 | Separate roles, focus the handoff and return a change for correction |
-| Integration | P06 after P05. P07 and P08 independently use P01 and P03. P09 starts after P01 records the baseline, with a budget before scale-up | Native builds, recovery, API and storage |
-| Self-development | P10 after P01–P09 pass | Deliver one real TiyLoop change through the system |
+| Development | P03 → P04 → P05 after P02 | Require design, active rules, independent review, real checks and basic cancellation |
+| First self-development task | Start P10 once P01–P05 pass | Complete a real, low-risk, reversible TiyLoop change using the current platform |
+| Extended validation | After P10, continue similar tasks while validating P06–P09 in parallel | Verify native Windows CI, complex recovery, full API automation and large repository capacity separately |
+
+Keep the original case numbers and follow the order above. Choose a P10 task that can use the basic workflow without P06–P09. Require the corresponding case before relying on an extended capability. A blocked case limits dependent work and wider adoption. Reopen affected basic cases if a finding also affects them.
 
 Mark each case `NOT_RUN`, `PASS` for complete evidence, `FAIL` for an observed mismatch or `BLOCKED` for missing prerequisites, permission or evidence. Do not average results. Use minimal synthetic cases for failure paths and distinguish real models, builds and code changes. Check configuration and upstream fixes before considering a small fork change. Preserve earlier outcomes and flag affected cases for retest when versions change.
 
@@ -19,41 +21,48 @@ Mark each case `NOT_RUN`, `PASS` for complete evidence, `FAIL` for an observed m
 
 Record the [deployment baseline](deployment.md) and start the fork with its own database. Sign in over the tunnel. Run the model-free script and human approval example. Approve it, stop and restart.
 
-**Pass when** the parent pointer, fork commit and image agree. The platform is ready, migration succeeds and a sandbox creates an artifact. The gate waits for approval. The same run and result survive restart. Existing resources are unchanged.
+**Pass when** the parent pointer, fork commit and image agree. The platform is ready, migration succeeds and a sandbox creates an artifact. The gate waits for approval. After restart the administrator can sign in and retrieve the original project, settings, run and artifacts. Existing resources are unchanged.
 
-**Evidence** includes versions, image identities, Rootless status, services, ports, health response, run ID and artifact digest after restart.
+**Evidence** includes versions, images, Rootless status, services, ports, health response, initial setup steps and elapsed time, plus before-and-after comparisons of project, nonsecret settings, run and artifacts.
 
 ### P02　Real Codex login and call
 
-Select account login on a supported connected machine. Run a real task reading fictional input with a checkable answer. Use an unconfigured test environment for the negative case. Preserve the operator's personal login.
+Select account login on a supported connected machine. Choose the machine and model in the workspace. Run a real task reading fictional input with a checkable answer. Use an unconfigured test environment for the negative case. Preserve the operator's personal login.
 
 **Pass when** the actual model, machine and account alias match the selection, the call is verifiable and the answer is correct. Unavailable accounts fail explicitly without switching identity, model or auth mode. A login page alone is insufficient. Mark an inaccessible Windows-only login `BLOCKED`.
 
-**Evidence** includes run ID, CLI and model versions, redacted alias, expected and observed answers and failure status.
+**Evidence** includes workspace steps, run ID, CLI and model versions, redacted alias, expected and observed answers and failure status.
 
-### P03　Four independent roles
+### P03　Five roles and prerequisites for development
 
-Configure analysis, development, independent review and testing, each with its own prompt, rules, inputs, outputs and execution record. Route one defect through deterministic tests and a human gate.
+Connect an authorized repository in the workspace and select a template with analysis, design, development, independent review and testing. Each role has its own prompt, rules, inputs, outputs and execution record. Exercise [design decisions and security exceptions](../../agents/service-scope.md) on a small task. Configure and test the development node's dependency on the current design artifact.
 
-**Pass when** each role's context and output are traceable. Development and review have separate sessions. Script failure blocks delivery. The gate waits for a human decision. A rerun affects only the selected node and dependent results.
+| Scenario | Required observation |
+| --- | --- |
+| Normal design | The design agent researches open source online and records sources, selection, gaps, removals and checks. Reuse available features without duplicate implementations |
+| Missing or invalid design | Omit design, remove sources and supply a stale revision in separate trials. Also propose a new dependency during development. Missing or stale inputs prevent development dispatch even if someone manually advances a failed script. A changed choice returns affected work to design. Rerun only affected nodes after correction |
+| Serious security exception | Simulate two issues. Obtain independent review and administrator permission to develop only one. The other cannot start. The first cannot proceed to clearance without retest, independent review and administrator clearance. Once complete, clearance applies to that issue alone. A new candidate invalidates old clearance. Write no actual security code |
+| Failure and waiting | A failed script blocks delivery. Pending or denied approval and developer self-approval cannot authorize use. Manual workflow advancement cannot make CI pass |
 
-**Evidence** includes role and workflow versions, session or node execution IDs, artifact index and failure and waiting views.
+**Pass when** actual runs cover each scenario. Inputs and outputs are traceable for all five roles. Development and review use separate sessions. The parent, fork and roles agree on the policy version. Prompts and agent claims alone are insufficient. Mark `FAIL` if development can start without design. Check workflow settings and existing controls first.
+
+**Evidence** includes setup steps, role and workflow versions, execution and session IDs, design summary, sources and artifact index, rework and waiting states, and issue-specific review and approval records linked to candidates.
 
 ### P04　Attention, corrections and rules
 
-Prepare a required rule, a relevant marker, a superseded instruction and a marker found only in an unrelated long log. Pass a brief summary and artifact reference from the direct predecessor. Correct the objective and compare actual inputs and tool reads after handoff.
+Follow [rule synchronization](fork.md) to check actual inputs in separate clean parent and fork sessions. Prepare a required rule, a relevant marker, a superseded instruction, an unrelated defect and a marker found only in an unrelated long log. Pass only a brief and artifact references from the preceding node. Simulate missing or stale rules, a user correction, repeated failure and a drifting session.
 
-**Pass when** the next agent receives the current goal, mandatory rule and relevant marker and follows the correction. Irrelevant markers, obsolete instructions and full logs stay out of the prompt. Unrequested artifacts stay closed. Absence from the final answer alone is insufficient. Mark missing input evidence `BLOCKED`.
+**Pass when** missing, stale or conflicting rules are caught and corrected before coding. The next agent receives the current objective, applicable rules and relevant marker and follows the new revision. Record unrelated defects separately. Obsolete instructions, irrelevant markers and full logs stay out of new inputs. Unrequested artifacts stay closed. Repeated failures trigger reassessment. Drift triggers a fresh session using the latest brief. Work stops once the goal is met. Absence from the final answer alone is insufficient. Mark missing input evidence `BLOCKED`.
 
-**Evidence** includes redacted input comparisons, handoffs, artifact access and the corrected instruction. Exclude raw conversation and private reasoning.
+**Evidence** includes rule sources and versions from both repositories, redacted input comparisons, handoffs, artifact access, corrected instructions and stop or restart records. Exclude raw conversation and private reasoning.
 
-### P05　Branch, commit, independent review and rework
+### P05　Commits, independent review, real CI and basic cancellation
 
-Start from an approved clean base. Commit a candidate with a reproducible defect on a short branch. An independent reviewer returns a counterexample. Correct, recommit, retest and review, then pause for confirmation.
+On an authorized small task branch, commit a reproducible defect and leave in a redundant implementation listed for removal. Obtain an independent counterexample and observe the relevant CI failure. Return for correction, recommit, retest and review before pausing for confirmation. Separately cancel a harmless run and check exit.
 
-**Pass when** both commits and diffs are traceable. Review catches the seeded defect, subsequent checks bind to the corrected commit, and the target branch and unrelated files remain unchanged. Push, merge and release only when authorized. Mark any required but unauthorized remote step `BLOCKED`.
+**Pass when** the base and both commits are traceable. Initial review flags the defect and missed removal. Failed checks block acceptance. After correction, modules have a single responsibility, directories and interfaces are clear and only one implementation remains active. Unrelated files are untouched. Real CI passes the regression case and normal behavior on the corrected commit. Independent review covers the same commit. Confirm process exit and slot release after cancellation. Do not redispatch while exit is uncertain. Keep the target branch unchanged. Push, merge and release only when authorized. Mark any required but unauthorized remote step `BLOCKED`.
 
-**Evidence** includes base, branch, diff, review findings, return reason, tests tied to each candidate and the human decision.
+**Evidence** includes branch, diff, review against the design checklist, return reason, CI jobs tied to commits, human decision and process and slot records before and after cancellation.
 
 ### P06　Native Windows CI
 
@@ -80,11 +89,12 @@ Use [upstream authentication](https://github.com/Tencent/LoopForge/blob/v0.4.6/d
 | `POST /api/issues` → `POST /api/issues/{issueId}/dispatch` | Satisfy clarification and prerequisites. Save Task and `runId`. Repeating normal dispatch must not start a second run |
 | `GET /api/runs/{runId}` and its `/stream`, `/logs` and `/telemetry` | Resume telemetry and logs with separate `after` and `logsAfter` cursors. The SSE run revision cannot substitute for either |
 | `/reject`, `/retry`, `/approve` and `/cancel` under the run | Check rework, retry, approval, cancellation and invalid transitions in appropriate states and separate examples |
+| [`POST /api/runs/{runId}/pass`](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md#L228-L234) | Manually advance a harmless failed script. Compare the original failure, actual CI and acceptance decision. Manual advancement cannot replace a retest |
 | `GET /api/runs/{runId}/artifacts/{artifactId}` | Compare downloaded content, terminal state and the UI |
 
 **Pass when** the [workflow API](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md) handles these operations with consistent identities, event recovery, states and artifacts, without UI automation or direct database edits.
 
-**Evidence** includes redacted methods, paths, status codes, ID mappings, cursors and artifact comparisons.
+**Evidence** includes redacted methods, paths, status codes, ID mappings, cursors, artifact comparisons and script and CI results before and after manual advancement.
 
 ### P09　Large repositories and disk usage
 
@@ -96,15 +106,15 @@ Record repository size, reusable cache, free space on Linux, D and F, agreed pea
 
 ### P10　Use the platform to develop TiyLoop
 
-Choose one real, independently verifiable change such as highlighting the objective and blocker in the fork's run view. Pin both repositories and leave the verified version running. Exercise all four roles, one return for correction, real CI and human acceptance. Validate the candidate within the approved scope.
+After P01–P05 pass, select a small, independently verifiable change such as highlighting the objective and blocker in the fork's run view. Pin both repositories and leave the verified version running. Enter the request in natural language from the workspace. Exercise analysis, design, development, independent review and testing with one return for correction, real CI relevant to the change and human acceptance. Validate only the approved scope.
 
-**Pass when** a requirement leads to a run, diff, final commit, CI results, before-and-after UI evidence and human decision. Desktop and narrow layouts retain approval and error behavior and meet TiyLoop design goals. The parent candidate resolves the same fork commit. The original runtime remains available. Stop at a merge-ready candidate. Merging, pushing and releasing retain their respective permissions.
+**Pass when** users can start a task, check progress and blockers, return it, retry and confirm it in the workspace without logging in to the host, editing workflow files or calling APIs manually. Trace the requirement to design, run, diff, final commit, actual CI results, before-and-after UI evidence and human decision. Desktop and narrow layouts retain approval and error behavior and meet TiyLoop design goals. The parent candidate resolves the same fork commit. The original runtime remains available. Stop at a merge-ready candidate. Merging, pushing, switching the running version and releasing retain their respective permissions.
 
-**Evidence** includes paired commits, image ID, screenshots, review, retest, acceptance decision and rollback target.
+**Evidence** includes steps, elapsed time, repeated entries, operator interventions, paired commits, image ID, screenshots, design, review, retest, acceptance decision and rollback target.
 
 ## Records and decision
 
-For each attempt record case, time, operator, environment and revisions, real and simulated scope, expected and observed results, status, redacted evidence location, issue and retest references. Developers cannot approve their own changes. Recommend adoption and disclose limitations once all ten cases pass on the same candidate or a retested compatible combination. For gaps list the minimal retest scope and retain the earlier environment.
+For each attempt record case, time, operator, environment and revisions, real and simulated scope, expected and observed results, status, redacted evidence location, issue and retest references. Developers cannot approve their own changes. P10 qualifies self-development only within its tested scope. Recommend wider adoption and disclose limitations once all ten cases pass on the same candidate or a retested compatible combination. For gaps list the minimal retest scope and retain the earlier environment.
 
 ---
 

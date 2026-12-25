@@ -37,11 +37,23 @@ Concentrate brand assets, theme and navigation in the fork's [`web/`](https://gi
 
 Provide one navigation model. Use theme entry points and dedicated styles. Keep business policy in the parent repository. Separate UI changes from upstream merges. Preserve the [MIT license and third-party notices](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE), use original brand assets and reuse upstream scheduling, login and approval behavior.
 
+## Keep the repositories and roles aligned
+
+The parent's [AGENTS.md](../../../../AGENTS.md) and [design and review rules](../../agents/service-scope.md) define common requirements. [Codex loads instructions along the project path](https://developers.openai.com/codex/guides/agents-md/). A standalone fork session cannot rely on the parent's files. Apply the following when setting up the fork.
+
+| Location | Action |
+| --- | --- |
+| Fork `AGENTS.md` | Preserve upstream engineering, directory, test and contribution rules. Summarize design before coding, online research, individual security exceptions, service scope, quality and Git rules. Reference the parent policy commit and document paths so a standalone session need not read the whole parent |
+| Fork `design.md` and `AGENTS.md` | Where [upstream UI instructions](https://github.com/Tencent/LoopForge/blob/v0.4.6/AGENTS.md#L80-L86) conflict with TiyLoop visuals, explicitly use TiyLoop branding, layout and component guidelines. Override only conflicting visual requirements. Preserve engineering rules and licenses |
+| LoopForge roles and tasks | Reference the same rule version and the short requirements for each role. Include the current objective, requirement revision, repository, base, service scope and acceptance conditions on the task |
+
+Use the parent commit defining the rules as their version. A submodule pointer update alone requires no matching edit to the fork's policy version. At setup, after policy changes and during upstream integration, start separate clean sessions in the parent and fork. Check the actual instructions, roles and active requirements in P03 and P04. Pause affected development until missing, stale or conflicting rules are corrected and retested.
+
 ## Selective upstream updates
 
 1. **Choose an update.** Consult [releases](https://github.com/Tencent/LoopForge/releases) and [upgrade notes](https://github.com/Tencent/LoopForge/blob/v0.4.6/CHANGELOG.md). Evaluate relevant fixes, features and critical patches. Never automatically track upstream main.
 2. **Integrate separately.** Fetch tags in the fork. Inspect diffs, APIs, runners, migrations, licenses and local UI changes. Branch `codex/lf-sync-<version>` from `codex/tiyloop` and merge the selected tag with its history. Document the source of any urgent single-commit backport. Never overwrite the maintained branch. See [GitHub fork synchronization](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork).
-3. **Resolve conflicts.** Reconcile upstream behavior with local requirements, especially navigation, styling, translations, sign-in, approval and APIs. Run upstream checks, affected [P01–P10 cases](acceptance.md) and UI regressions. Compare desktop and narrow layouts with the same login, task, run, approval and error scenarios. Record versions, screenshots and blockers.
+3. **Resolve conflicts.** Reconcile upstream behavior with local requirements, especially navigation, styling, translations, sign-in, approval and APIs. Recheck both rule files and role versions and rerun the P03 and P04 policy cases. Run upstream checks, affected [P01–P10 cases](acceptance.md) and UI regressions. Compare desktop and narrow layouts with the same login, task, run, approval and error scenarios. Record versions, screenshots and blockers.
 4. **Promote or revert.** After review and authorization, merge into the fork branch, verify its final image, then update the parent pointer separately. On failure keep the old pointer. After cutover revert the pointer with a new commit and restore the matching image. Resolve incompatible data using the [recovery plan](deployment.md) before starting the old program.
 
 ---

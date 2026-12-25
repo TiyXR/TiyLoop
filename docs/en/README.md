@@ -11,6 +11,6 @@
 ## Validation and development
 
 - [Kylin Linux, Rootless Docker, Codex and Windows CI deployment](development/loopforge/deployment.md)
-- [P01–P10 acceptance plan and evidence](development/loopforge/acceptance.md)
-- [Agent roles, focus and open-source reuse](agents/service-scope.md)
+- [P01–P05 prerequisites, P10 self-development and P06–P09 extended validation](development/loopforge/acceptance.md)
+- [Design decisions, agent focus, code quality and security exceptions](agents/service-scope.md)
 - [Workspaces, commits and merges](agents/git-workspaces.md)

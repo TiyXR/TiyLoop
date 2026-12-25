@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | Customer feedback | Which product, customer, device, installation or project failed? How widespread is it? | Group related tickets and retain first failure, expected behavior, actual versions and reproduction steps |
 | Planned development | What should change, what is excluded and what proves success? | Revision, product, maintenance line, service and expected result |
-| Investigation | What is verified, what remains uncertain and is code required? | Findings, options, risks, tests and maintainer decision. Operator guidance may go straight to retest |
-| Development | What is the goal, active role, blocker and next decision? | [LoopForge workflow](../development/loopforge/README.md), commit, independent review, actual CI results and gaps |
+| Investigation | What is verified, what remains uncertain and is code required? | Record findings and retest steps. Operator guidance may go straight to retest. For features, the [design agent](../agents/service-scope.md) defines reuse, gaps, scope and verification |
+| Development | What is the goal, active role, blocker and next decision? | [LoopForge workflow](../development/loopforge/README.md), design decision, commit, independent review, actual CI results and gaps |
 | Release | Which candidate and recipients are approved? | Version, artifacts, dependencies, approver, targets and rollout batch |
 | Installation | Did the customer consent, what loaded and did the problem recur? | Distinguish deferred, installed, inactive, verified, recurring and unknown. Close or reopen after retest |
 
@@ -29,8 +29,14 @@ If an editor updates while one project still loads an older plugin, display appl
 - Every rollout, including pilots and offline delivery, references a frozen candidate. Record commits, tests, artifact digests, notes and eligibility. Promote the verified artifact unchanged. Never overwrite released versions or tags. Emergency fixes use higher patch numbers.
 - Record change authorization, release approval and customer installation consent separately. Verify targets and artifacts before rollout. Start small, stop expansion for serious failures and use the recovery plan after interruptions. Retest the original issue.
 
+## Getting started as a small team
+
+- Administrators handle installation, runner sign-in and upgrades. Connect an existing repository, select an account, model and workflow template and check connectivity to start a trial. Reuse defaults and keep projects, settings and history across restarts and upgrades. Add customer records and site integration when delivery requires them.
+- In the workspace, users describe a task in their own words, see its objective, progress, failure cause, next step and owner, then return, retry or confirm it as authorized. Routine work requires no server login, workflow file editing or manual API requests. Expand technical logs on demand.
+- Evaluate usability through actual operation. Track steps, elapsed time, repeated entries and operator interventions from first setup to first task. Check the original project and run records after an upgrade.
+
 ## Sequence
 
-Complete [P01–P10](../development/loopforge/acceptance.md), then deliver a first product change with manual takeover available. Add site diagnostics and automated updates and confirm reuse with a second product. Keep platform maintenance branches, recovery access and release decisions independent.
+Follow the [acceptance plan](../development/loopforge/acceptance.md). Pass P01–P05, then use P10 to deliver the first small TiyLoop change. Once P10 passes, continue similar tasks while completing P06–P09 in parallel. Require the relevant cases before tasks depend on native Windows builds, large repositories or other extended capabilities. After all ten pass, assess wider adoption and a first product delivery with manual takeover available. Add site diagnostics and automated updates and confirm reuse with a second product. Keep platform maintenance branches, recovery access and release decisions independent.
 
 [Next · Development architecture](../development/loopforge/README.md)
