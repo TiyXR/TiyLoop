@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Windows Runner](windows-runner.md) · [Roles](roles.md) · [Design checks](design-gate.md) · [24 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/README.md)
 
-**[Batch A](feasibility.md) is complete. P03-01 passed. The other 23 checks are `NOT_RUN` on the final candidate.** Use one small requirement to demonstrate both outcomes. With a valid design, five roles can take it through independent review and testing. With an invalid design, even manual intervention cannot start the development process.
+**[Batch A](feasibility.md), [role handoff](roles.md) and [individual design and approval checks](design-gate.md) are complete. T08 integration is next. P03-01 passed. The other 23 checks are `NOT_RUN` on the final candidate.** Use one small requirement to demonstrate both outcomes. With a valid design, five roles can take it through independent review and testing. With an invalid design, even manual intervention cannot start the development process.
 
 ## Five approved decisions
 
