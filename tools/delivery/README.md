@@ -26,10 +26,14 @@ if ($LASTEXITCODE) { throw 'Fetch failed' }
 if ($LASTEXITCODE) { throw 'Export failed' }
 ```
 
-To rebuild an earlier package, reuse its `version.json` values for `--version`, `--candidate` and `--parent` and choose a new output directory. Each command defaults to its current `HEAD` if `--parent` is omitted. The full 40-character TiyLoop commit, matching LoopForge gitlink and committed `tools/delivery/INSTALL.md` must be available locally. No checkout is needed.
+The default package contains six files. For a managed Kylin host, add `--kylin` to the `export` command only. It includes the unchanged Python block from `scripts/configure.sh` in `install.tar` as a seventh file, `configure.py`, for local review. It records `install_mode` as `kylin` in `version.json` and checksums the file. The selected parent must include the Kylin instructions.
 
-复建旧包时，将旧 `version.json` 中的 `version`、`candidate` 和 `parent` 分别传给 `--version`、`--candidate` 和 `--parent`，选择新的输出目录。省略 `--parent` 时，每条命令默认读取当时的 `HEAD`。主仓库的 40 位完整提交、匹配构建的 LoopForge gitlink 和该提交中的 `tools/delivery/INSTALL.md` 都必须在本地可读。无需切换检出。
+默认包有六个文件。受控麒麟现场仅在 `export` 命令中加 `--kylin`。制包时从 `install.tar` 中的 `scripts/configure.sh` 原样提取 Python 段，作为第七个文件 `configure.py` 交现场审核。`version.json` 记录 `install_mode` 为 `kylin`，文件纳入校验。所选主仓库提交必须含麒麟安装说明。
 
-Use a dedicated OCI cache across versions. Run one writer at a time. `fetch` copies by digest and retries missing content with `--force-recursive`. `export` uses local references only. It publishes a new directory once all six files are ready and prints the SHA-256 of `SHA256SUMS`. Record that digest separately and hand over only the completed directory. If a check fails, stop delivery. Retry `fetch` for missing content. A corrupt blob may require repair by the cache maintainer.
+To rebuild an earlier package, reuse its `version.json` values for `--version`, `--candidate` and `--parent`, match the installation mode and choose a new output directory. Each command defaults to its current `HEAD` if `--parent` is omitted. The full 40-character TiyLoop commit, matching LoopForge gitlink and committed `tools/delivery/INSTALL.md` must be available locally. No checkout is needed.
 
-各版本共用专属 OCI 缓存，同一时间只允许一个写入者。`fetch` 按摘要复制，使用 `--force-recursive` 补齐缺失内容。`export` 仅访问本地引用，六个文件全部生成后才交付新目录，并打印 `SHA256SUMS` 的 SHA-256。单独记录该摘要，只移交完整的成品目录。检查失败时停止交付。缺失内容可重试 `fetch`，损坏的内容可能需要缓存维护人员修复。
+复建旧包时，将旧 `version.json` 中的 `version`、`candidate` 和 `parent` 分别传给 `--version`、`--candidate` 和 `--parent`，沿用原安装方式并选择新的输出目录。省略 `--parent` 时，每条命令默认读取当时的 `HEAD`。主仓库的 40 位完整提交、匹配构建的 LoopForge gitlink 和该提交中的 `tools/delivery/INSTALL.md` 都必须在本地可读。无需切换检出。
+
+Use a dedicated OCI cache across versions. Run one writer at a time. `fetch` copies by digest and retries missing content with `--force-recursive`. `export` uses local references only. It publishes a new directory once all files are ready and prints the SHA-256 of `SHA256SUMS`. Record that digest separately and hand over only the completed directory. If a check fails, stop delivery. Retry `fetch` for missing content. A corrupt blob may require repair by the cache maintainer.
+
+各版本共用专属 OCI 缓存，同一时间只允许一个写入者。`fetch` 按摘要复制，使用 `--force-recursive` 补齐缺失内容。`export` 仅访问本地引用，文件全部生成后才交付新目录，并打印 `SHA256SUMS` 的 SHA-256。单独记录该摘要，只移交完整的成品目录。检查失败时停止交付。缺失内容可重试 `fetch`，损坏的内容可能需要缓存维护人员修复。

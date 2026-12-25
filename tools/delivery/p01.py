@@ -1,6 +1,7 @@
 """Fetch one P01 candidate into an OCI layout or export it offline."""
 
 import argparse
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -128,7 +129,27 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def export(version, candidate, cache, regctl, output, parent=None):
+def kylin_configure(install_tar):
+    """Read the single Python block used by LoopForge v0.4.6 without executing it."""
+    with tarfile.open(install_tar) as archive:
+        scripts = [m for m in archive if m.name == "scripts/configure.sh"]
+        if len(scripts) != 1 or not scripts[0].isfile():
+            raise ValueError("Expected one regular scripts/configure.sh in install.tar")
+        lines = archive.extractfile(scripts[0]).readlines()
+    header = [b"#!/usr/bin/env bash\n", b"set -euo pipefail\n",
+              b'cd "$(dirname "$0")/.."\n', b"""python3 - "$@" <<'PY'\n"""]
+    body = b"".join(lines[4:-1])
+    if (lines[:4] != header or lines[-1] != b"PY\n" or lines.count(b"PY\n") != 1
+            or lines.count(header[-1]) != 1 or not body.strip()):
+        raise ValueError("Unexpected Python block in scripts/configure.sh")
+    try:
+        ast.parse(body, filename="configure.py")
+    except SyntaxError as exc:
+        raise ValueError("Invalid Python in scripts/configure.sh") from exc
+    return body
+
+
+def export(version, candidate, cache, regctl, output, parent=None, *, kylin=False):
     layout = Cache(version, candidate, cache, regctl)
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
@@ -136,11 +157,16 @@ def export(version, candidate, cache, regctl, output, parent=None):
     if output.resolve().is_relative_to(layout.root):
         raise ValueError("Choose an output directory outside the shared cache")
     record, guide = layout.load(parent=parent)
+    if kylin and b"configure.py" not in guide:
+        raise ValueError("The selected parent has no Kylin installation instructions")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".p01-", dir=output.parent) as temp:
         stage = Path(temp)
         with (stage / "install.tar").open("wb") as file:
             layout.run("artifact", "get", "--file", "install.tar", layout.ref("install"), stdout=file)
+        if kylin:
+            (stage / "configure.py").write_bytes(kylin_configure(stage / "install.tar"))
+            record["install_mode"] = "kylin"
         for name in ("loopforge", "mysql"):
             export_image(layout, stage, name, record["components"][name])
         (stage / "INSTALL.md").write_bytes(guide)
@@ -167,14 +193,18 @@ def main():
     parser.add_argument("--cache", required=True, type=Path)
     parser.add_argument("--regctl", required=True, type=Path)
     parser.add_argument("--output", type=Path, help="New directory for export only")
+    parser.add_argument("--kylin", action="store_true", help="Export the upstream configuration file for Kylin")
     args = parser.parse_args()
     if (args.command == "export") != bool(args.output):
         parser.error("--output is required for export and invalid for fetch")
+    if args.kylin and args.command != "export":
+        parser.error("--kylin is available only for export")
     try:
         if args.command == "fetch":
             fetch(args.version, args.candidate, args.cache, args.regctl, parent=args.parent)
         else:
-            export(args.version, args.candidate, args.cache, args.regctl, args.output, parent=args.parent)
+            export(args.version, args.candidate, args.cache, args.regctl, args.output,
+                   parent=args.parent, kylin=args.kylin)
     except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError, tarfile.TarError) as exc:
         parser.exit(1, f"P01 {args.command} failed: {exc}\n")
 
