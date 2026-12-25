@@ -12,6 +12,12 @@ For [output fields](../../../../../contracts/loopforge/roles/output-properties.j
 
 [Offline contract tests](../../../../../contracts/loopforge/roles/test_roles.py) check the five templates. T05a saved and read them back and resolved rules through the fork's HTTP handlers and test database using a synthetic Windows machine and model catalog. Live dispatch, effective role permissions and results in a single Run still need separate verification.
 
+## T05b runtime verification
+
+On 2026-12-26, Windows A used templates at `b9ba909` with fork branch commit `8f585c04`. The requirements role received a synthetic task. Design received only the resulting requirements artifact and a short brief. Each sequential thread used a separate HOME. Each Gate decision and summary agreed with its single artifact. The CLI verified `gpt-6.3-astra/high` on both turns. Server attribution was unverified. Login and cleanup checks passed. The test called the Windows adapter directly. The workbench has yet to dispatch the five roles.
+
+Independent review rejected the first candidate `df3dce81`. It accepted sources from search listings alone, paraphrased queries, unbound machines and repeated call IDs. After correction, 3 queries and 5 distinct sources matched actual events, including 3 page opens and 2 in-page finds. Checks covered [CSV](https://docs.python.org/3.14/library/csv.html) and [licensing](https://docs.python.org/3.14/license.html). Five template tests, 14 mutations, 40 targeted Windows Codex tests and the separately enabled owner discovery test passed. Windows and Linux builds succeeded. Local evidence for the handoff and tests is in `artifacts/verification/p03/T05b-probe/verified.json` and `artifacts/verification/p03/T05b-runtime/`. Neither the parent gitlink nor deployment changed at this stage.
+
 ## One requirement through the workflow
 
 ```mermaid

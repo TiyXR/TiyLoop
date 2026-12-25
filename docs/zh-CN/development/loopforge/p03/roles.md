@@ -12,6 +12,12 @@
 
 [离线契约测试](../../../../../contracts/loopforge/roles/test_roles.py)检查五份模板。T05a 已在 Fork 的 HTTP 处理程序和测试数据库中逐一保存、回读并解析规则，使用模拟 Windows 机器和模型目录。正式派发、角色权限生效和同一 Run 的运行结果仍需单独核验。
 
+## T05b 执行验证
+
+2026-12-26，模板修订 `b9ba909`，Fork 任务分支 `8f585c04`。在 Windows A 上将合成需求交给实际需求角色，再仅将本次需求产物与短简报交给设计角色。两个串行线程分别使用独立 HOME，Gate 决定及摘要与各自唯一产物一致。两次均为 `gpt-6.3-astra/high`，CLI 核实，服务端未核实。登录与目录回收通过。这里直接调用 Windows 运行适配，工作台尚未派发五角色任务。
+
+首次候选 `df3dce81` 的结果因独立评审退回。它会接受只出现在搜索列表中的来源、改述查询、清空机器绑定和重复调用标识。修复后，3 条查询和 5 个不同来源分别匹配实际事件，其中 3 个通过打开页面、2 个通过页内查找取得。核对了 [CSV](https://docs.python.org/3.14/library/csv.html) 和 [许可](https://docs.python.org/3.14/license.html)。5 项模板测试与 14 个变异反例、40 项 Windows Codex 定向测试及单独启用的机主发现测试通过，Windows 和 Linux 编译通过。角色交接及测试摘要见本机 `artifacts/verification/p03/T05b-probe/verified.json` 和 `artifacts/verification/p03/T05b-runtime/`。此阶段未更新主仓 gitlink 或部署。
+
 ## 一个需求怎样流转
 
 ```mermaid
