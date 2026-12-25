@@ -16,7 +16,15 @@
 2. 复用上游本地标准输入输出会话，依次执行 `initialize`、`initialized`、`config/read`、`modelProvider/list`、`account/read`（`refreshToken=false`）、分页 `model/list`，最后再读一次账号。对照预期账号和工作区，只在本机形成脱敏别名。上游发现逻辑检查账号非空，模型列表本身没有身份证明能力。身份无法核对时停止。不要将完整账号响应或邮箱传入任务。
 3. 显式选择可用模型 ID 及该模型支持的推理设置。核对机器认证模式 `authMode=local` 和[实际领取任务](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/runner_dispatch.go#L215-L237)的 `credentialSource=local`，避免将个人 Key 模式 `personal` 误判为账号登录。冻结任务修订、机器 ID、账号与工作区别名、认证来源、模型、CLI 版本和材料范围。领取后复核，遇到账号变化、列表缺项或能力失效，终止该次尝试并显示原因。不得使用默认模型兜底。检查个人配置、环境变量与提供方覆盖项是否可能改变来源，只记录命中类别。
 4. 经确认后，从工作台发起[虚构任务](acceptance.md)。Runner 用独立任务目录和官方只读沙箱运行。保留必要的 CLI 事件、退出码、用量与结果。机器页的「测试」也可能发出真实模型请求，须计入本次调用范围，不能替代正式 Run。
-5. 用 Run ID 串联节点、Runner 任务 ID、实际机器、CLI 会话与结果。核对同一次调用的实际模型标识和登录来源，结束后再查原客户端登录状态与别名。界面选择、请求参数、模型自述或非零用量单独均不足。若事件未提供实际模型，先查同一会话的官方运行记录或服务侧可用记录。缺证标为 `BLOCKED`，不得反推或补造。
+5. 按 Run ID 串联节点、Runner 任务、机器、身份、官方线程及结果。清理前按下述两层核验本轮归属，结束后再查原客户端登录状态与别名。界面选择、请求参数、模型自述或非零用量单独均不足。
+
+## 第 11 项的分层核验
+
+用户批准从第四轮之后的新候选开始采用以下标准。保留全部 18 项，原失败记录不变。
+
+1. **每轮都核对 CLI。** 只读本次任务独立 HOME 中与 `thread.started` 对应的唯一 [官方执行记录](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/thread-store/src/local/live_writer.rs#L546-L560)。核实单线程、单轮、正常完成且没有改道。比对 [`turn_context`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/session/turn_context.rs#L1029-L1061) 的模型及显式档位与冻结选择。按响应核对[用量记录](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/state/session.rs#L262-L303)的线程、轮次、模型、响应标识和累计用量，最终五项计数须与 [CLI 终态](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L691-L710)一致。原始会话和响应内容不上传。
+2. **同线程查询服务端一次。** 核对查询前后的本机身份。`account/usage/read` 返回分组时须匹配线程且分组非空，逐组核对模型与档位。仅在 `threadUsage` 明确为 `null` 且第一层完整时，允许交付并在工作台注明「CLI 已核对，服务端未核实」。此时只证明 CLI 本轮生效配置，无法证明服务端实际采用的模型、档位或费用。
+3. **冲突或缺证时停止。** 改道、身份变化、模型或档位错配均拒绝交付。记录缺失、计数冲突、RPC 超时、错误、字段缺失及格式异常均不能降级处理。正常读取、Gate、最终文本、材料未变和原登录留存仍须独立验收。
 
 ## T05 阶段结果
 
@@ -29,7 +37,7 @@
 
 - 机主通过工作台主动探测。Windows Runner `0.13.10` 与 Codex CLI `0.179.0` 报告的 9 个模型、目标模型的 6 档推理设置以及账号和工作区别名，与独立 CLI 检查一致。选择 `gpt-6.3-astra` 和 `high`。工作台与接口返回相同的单次选择，绑定机主、执行机、角色与 LOOP 版本、说明摘要、材料路径和文件摘要。
 - 预检会阻止缺失摘要和额外输入。材料摘要改动后即使改回原值也要重新预检，确认框默认不勾选。测试在确认前取消，未创建 Run。先确认真实调用范围，再重新连接、探测和预检。
-- T07 要根据 Run、节点、Runner 任务和会话关联证据。公开轨迹可能省略实际模型来源。按本次任务核对读取事件和同一线程的 `account/usage/read` 来源、模型与推理档位。只保存核验所需的脱敏字段，缺少独立来源时标记 BLOCKED。
+- T07 核对领取字段、读取事件、两层归属来源和工作台终态。仅保留必要的脱敏字段。
 
 ## T07 实测与复验
 

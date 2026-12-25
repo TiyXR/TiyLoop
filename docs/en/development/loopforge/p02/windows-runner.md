@@ -33,7 +33,7 @@ The native Codex 0.179.0 CLI used a named MXC permission profile on Windows. Wit
 
 The T04 forecast exceeded the previous 88-hour limit. Development paused before T05. The user approved continuing with a **12 person-day (96 hour)** cumulative limit and all 18 checks. This historical limit was lifted after the third attempt in T07. Estimates reflect engineering effort and exclude approval and job queue delays.
 
-T05 must check official records for the same session before removing the temporary HOME. The [Codex completion event](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53) carries usage. The [LoopForge adapter](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256) can fill a missing field with the requested model. Detect [model reroutes](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689). Mark missing independent evidence of the actual model as BLOCKED. A fallback is a FAIL and stops dispatch.
+T05 must check official records for the same session before removing the temporary HOME. The [Codex completion event](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53) carries usage. The [LoopForge adapter](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256) can fill a missing field with the requested model. Detect [model reroutes](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689). Follow [layered verification for check 11](codex-login.md). Missing CLI turn evidence means BLOCKED. A fallback is a FAIL and stops dispatch.
 
 ## T06 candidate and site checks
 

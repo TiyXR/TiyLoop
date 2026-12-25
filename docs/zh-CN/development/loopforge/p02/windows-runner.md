@@ -33,7 +33,7 @@ Windows 原生 Codex 0.179.0 使用官方 MXC 命名权限。在空登录条件�
 
 T04 后的预测超过原 88 小时上限，已在 T05 前暂停。用户批准继续，累计上限调至 **12 人日（96 小时）**。保留 18 项验收。这项历史上限已于 T07 第三轮后取消。以上按等效工程投入计算，审批和作业排队不计入。
 
-T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53)含用量，[LoopForge 适配器](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256)可能用请求模型填补空字段。必须识别[模型改道事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689)。实际模型缺少独立佐证时标为 BLOCKED，发现回退时判 FAIL 并停派。
+T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53)含用量，[LoopForge 适配器](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256)可能用请求模型填补空字段。必须识别[模型改道事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689)。遵循[第 11 项分层核验](codex-login.md)。缺少 CLI 当轮证据标为 BLOCKED，发现回退判 FAIL 并停派。
 
 ## T06 固定候选与现场复核
 

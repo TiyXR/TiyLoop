@@ -4,6 +4,8 @@
 
 **T01–T06 passed the interim checks without inference. T07 attempt four verified a real file read and answer digest. The platform withheld the result because the actual model and reasoning effort could not be verified for that thread.** The user approved the [community port](windows-runner.md) and removed the P02 effort cap. All 18 checks and effort reports remain required. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
 
+From attempt five, check 11 uses [layered verification](codex-login.md). All 18 checks still apply. Attempt four remains failed.
+
 ## Five decisions
 
 | Decision | Boundary |
