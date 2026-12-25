@@ -12,7 +12,7 @@
 
 - [五项决定、八个任务与执行顺序](development/loopforge/p01/README.md)
 - [P01-01 至 P01-17 验收条件与证据](development/loopforge/p01/acceptance.md)
-- [增量下载与指定版本离线制包工具调研](development/loopforge/p01/delivery-options.md)
+- [GHCR + regctl 增量下载、离线制包与选型依据](development/loopforge/p01/delivery-options.md)
 
 ## 验证与开发
 

@@ -1,8 +1,8 @@
-# Tools for assembling a selected version offline
+# Incremental downloads and offline packaging with GHCR + regctl
 
 [P01 tasks](README.md) · [Delivery and deployment](../deployment.md) · [简体中文](../../../../zh-CN/development/loopforge/p01/delivery-options.md)
 
-**Research only. Tool selection and testing are pending.** Try `regctl` first for LoopForge and MySQL images. If frequent changes to large layers limit reuse, compare `desync` on the same inputs. Avoid parallel online stores and custom download protocols, delta algorithms or verification mechanisms.
+**GHCR + regctl is the preferred P01 route. Compatibility and actual savings await testing.** Start with `regctl v0.12.0`. If frequent changes to large layers limit reuse, compare `desync` on the same inputs. Avoid parallel online stores and custom download protocols, delta algorithms or verification mechanisms.
 
 ## One online collection, multiple version manifests
 
@@ -17,15 +17,15 @@ Count one copy per content digest. Versions share identical content, while new m
 
 | Option | Available capability | Implications for P01 |
 | --- | --- | --- |
-| [regctl v0.12.0](https://github.com/regclient/regclient/releases/tag/v0.12.0) · Apache-2.0 | [Windows x64 build](https://github.com/regclient/regclient/blob/v0.12.0/Makefile#L18). [Image copy](https://regclient.org/cli/regctl/image/copy/) skips layers already present and supports local OCI directories. [Export](https://regclient.org/cli/regctl/image/export/) can specify the Docker load name | **First trial.** Reuse image layers. A version manifest pairs the selected images with installation materials. Verify actual Windows to Kylin Rootless Docker compatibility |
+| [regctl v0.12.0](https://github.com/regclient/regclient/releases/tag/v0.12.0) · Apache-2.0 | [Windows x64 build](https://github.com/regclient/regclient/blob/v0.12.0/Makefile#L18). [Image copy](https://regclient.org/cli/regctl/image/copy/) skips layers already present and supports local OCI directories. [Export](https://regclient.org/cli/regctl/image/export/) can specify the Docker load name | **Preferred.** Reuse image layers. A version manifest pairs the selected images with installation materials. Verify actual Windows to Kylin Rootless Docker compatibility |
 | [Hauler v2.2.0](https://github.com/hauler-dev/hauler/releases/tag/v2.2.0) · Apache-2.0 | Windows, manifest sync, offline images and files with [cached content](https://github.com/hauler-dev/hauler/blob/v2.2.0/pkg/content/oci.go#L620-L675) | Closest integrated offline tool. This release marks [Docker TAR extraction and platform selection](https://github.com/hauler-dev/hauler/blob/v2.2.0/README.md#L87-L110) experimental. Check temporary space and avoid exporting a whole multi-version cache |
 | [desync v1.3.1](https://github.com/folbricht/desync/blob/v1.3.1/README.md) · BSD-3-Clause | Split files into reusable chunks. Store indexes and new chunks per version. Reconstruct using older files or a local cache | Useful for changes inside large files. Compressed data may offer little reuse. Windows supports a command subset. The [OCI backend](https://github.com/folbricht/desync/blob/v1.3.1/docs/stores-oci.md#L40-L60) uses one tag per chunk and two requests per read. Consider static or object storage for this option |
 | [ORAS](https://oras.land/docs/commands/oras_cp/) and [Skopeo](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md) | ORAS copies OCI artifacts and local layouts. Skopeo supports multiple image transports and shared blob directories | Alternatives. If one client handles Docker-compatible export and file extraction, avoid adding several tools to the first trial |
 | [Zarf](https://www.docs.zarf.dev/tutorials/9-package-create-differential) and [Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-use-cases-cli.html) | Zarf can produce a differential package against a prior package. Qt `create-offline` selects components from an online repository | Good fits for known baselines and desktop installers respectively. The current priority is Docker layer reuse and installation without an existing version |
 
-## First trial
+## Validating the selected approach
 
-Use one development-side [OCI registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for reusable content, with GHCR as the first candidate. Keep image layers separate. Store installation materials as component artifacts where supported. Check registry artifact support and retention policies first. Avoid putting a whole compressed package into a single layer.
+Use the development-side [GHCR registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for reusable content. Keep image layers separate. Store installation materials as component artifacts where supported. Check registry artifact support and retention policies first. Avoid putting a whole compressed package into a single layer.
 
 - Resolve the version manifest and target platform digests. Use `regctl image copy` with a shared [`ocidir://` cache](https://regclient.org/usage/) and retain explicit references for versions to keep. Check whether [`regctl artifact get`](https://regclient.org/cli/regctl/artifact/get/) can retrieve ordinary files correctly from the populated cache.
 - Export platform and MySQL TARs separately from local content with load names matching Compose. Upstream has a [local OCI export test](https://github.com/regclient/regclient/blob/v0.12.0/cmd/regctl/image_test.go#L236-L263). Verify actual loading, startup and offline operation on the target. No image client has passed P01 yet.

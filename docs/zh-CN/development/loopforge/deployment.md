@@ -16,7 +16,7 @@
 2. 首选公开仓库[标准 Linux Runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)，目标为 x64 时用 `ubuntu-24.04`。记录耗时、磁盘峰值及用量。空间不足时先减少中间文件，再评估 Team 的 [4 核、150 GB 大型 Runner](https://docs.github.com/en/actions/reference/runners/larger-runners)，按[当期计费与预算](https://docs.github.com/en/billing/concepts/product-billing/github-actions)决定，不自动切换到付费资源。
 3. 只用干净的 Fork 检出作为[原有 Dockerfile](https://github.com/Tencent/LoopForge/blob/v0.4.6/Dockerfile)的构建上下文。传 `LOOPFORGE_COMMIT=<完整 Fork SHA>`，镜像标为 `tiyloop/loopforge:sha-<完整 Fork SHA>`。将构建结果加载到该作业的 Docker，核对镜像 ID 和 `/app/loopforge-commit`。按目标架构准备固定补丁版本的 MySQL 8.4，记录其来源摘要。
 4. **线上只维护一套可复用内容。** 版本清单按架构引用镜像和安装材料的确定摘要。相同内容跨版本复用，避免将同一完整包重复上传到 [Actions Artifact](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)、Release 和镜像仓库。排除 CI 生成的 `.env`、凭据、客户资料、工作区和运行目录。
-5. **在交付人员的电脑上制包。** 选择目标版本和架构，用下载工具对照共享缓存，仅补齐缺失内容。逐项校验后只导出本次所需的完整安装材料。首个候选是研发侧 GHCR 与 `regctl`，详见[方案比较和验证方法](p01/delivery-options.md)。工具未定，现场不依赖该仓库或制包机。
+5. **在交付人员的电脑上制包。** 选择目标版本和架构，用下载工具对照共享缓存，仅补齐缺失内容。逐项校验后只导出本次所需的完整安装材料。首选 [GHCR + regctl](p01/delivery-options.md)。GHCR 仅在研发侧保存分层镜像与安装制品。Windows 制包机用 `regctl` 填充本地 OCI 缓存，并从缓存导出指定架构的镜像和安装文件。现场不依赖该仓库或制包机。
 6. **核对离线格式。** 以[上游离线导出](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/offline-images.sh#L52-L75)为兼容性参照。在具备 Docker 的制包环境备齐两份镜像、设定本地版本标签并关闭浏览器辅助容器后，可用 `bash start.sh export-images loopforge-images.tar` 作对照。单独导出两份 TAR 时，导入标签必须匹配实际配置。选择一种成品格式，避免同时保留两套大包。
 
 | 交付内容 | 核验办法 |

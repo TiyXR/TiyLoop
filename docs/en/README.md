@@ -12,7 +12,7 @@
 
 - [Five decisions, eight tasks and execution order](development/loopforge/p01/README.md)
 - [P01-01 through P01-17 criteria and evidence](development/loopforge/p01/acceptance.md)
-- [Incremental download and offline packaging options](development/loopforge/p01/delivery-options.md)
+- [GHCR + regctl delivery and selection rationale](development/loopforge/p01/delivery-options.md)
 
 ## Validation and development
 

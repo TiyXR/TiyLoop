@@ -16,7 +16,7 @@
 
 This revision documents the plan only. P01 excludes Codex, customer source, JAWorld, native Windows CI and new orchestration systems. Reuse upstream scripts, CI and system tools. Keep configuration changes minimal. Apply the [design and review rules](../../../agents/service-scope.md) to gaps.
 
-The goal is one online copy of identical content. See the [download and packaging study](delivery-options.md). Tools await validation. The complete offline package must install independently.
+**Use [GHCR + regctl](delivery-options.md) as the preferred route.** Reuse online content by digest. Fetch missing content on Windows and export offline from the manifest. P01-03 checks cache reuse and packaging, P01-04 checks the handoff, and P01-16 and 17 verify independent installation and operation.
 
 ## Tasks and dependencies
 
@@ -27,7 +27,7 @@ The controller maintains the objective, candidate and acceptance record. Give ea
 | P01-T01 | Design agent | Stage start | Research upstream, licensing, workflows and reuse online. Inspect host, architecture, storage, legacy resource ownership and offline test conditions read-only. Record gaps and scope | Baseline for 01, 05, 14, 16, 17 |
 | P01-T02 | Repository agent | T01 | Follow the [fork plan](../fork.md). Set up branches, review rules, licenses and UI scope. Integrate configuration as authorized and record the shared fork revision | 01 |
 | P01-T03 | Integration agent | T02 | Register only the submodule and parent changes. Check URL, tracking branch, gitlink and checkout. Deliver the parent candidate commit | 02 |
-| P01-T04 | CI agent | T02 | Pin revision and architecture, run the hosted build and assemble the selected package from its manifest on the workstation. Record job, usage, download bytes, disk peaks, image IDs, digests and notices | 03, 04 |
+| P01-T04 | CI agent | T02 | Pin revision and architecture, run the hosted build and publish candidate artifacts to GHCR. Export the selected package with `regctl` on the workstation. Record job, usage, download bytes, disk peaks, image IDs, digests and notices | 03, 04 |
 | P01-T05 | Deployment agent | T03 and T04 agree | Verify package and preflight records first. Follow the [deployment steps](../deployment.md) to replace the old stack in place, install offline, initialize the local administrator and verify retirement | 04–08, 14, 16 |
 | P01-T06 | Verification agent | T05 ready | Run the built-in template in a browser. Check sandbox, pause and approval, artifacts, restart, independent rerun and continued independence from GitHub | 08–13, 15, 17 |
 | P01-T07 | Independent reviewer | T05 and T06 evidence ready | In a fresh session review commits, images, offline conditions, installation records, approval transitions, persistence and cleanup scope. Report counterexamples and gaps | Independent review of 01–17 |
