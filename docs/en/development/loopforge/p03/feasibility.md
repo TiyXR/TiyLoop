@@ -38,4 +38,8 @@ Four model-free workflows used the real workbench, API and scripts on Kylin. Loo
 
 Batch A represents an estimated 15 engineering hours, split 2, 5, 3 and 5 across T01–T04. These are effort equivalents, independent of parallel agent elapsed time. The total estimate changed from 82–140 to 105–153 with 90–138 remaining. T05 takes 14–22, T06 17–26, T07 10–14, T08 25–38 and batch C 24–38. Per-node version binding, claim checks, overrides and approval invalidation account for the increase. Keep all 24 checks without a hard time limit.
 
+## Batch B effort update
+
+T05 used an estimated 18 equivalent engineering hours. Templates accounted for 7 and execution and handoff for 11, including corrections and research evidence retests. Cumulative effort reached 33, with 76–116 remaining and 109–149 projected overall. T06 used an estimated 22. Design and routing accounted for 8, version binding for 3, queue and lease work for 8 and fixes and retests after independent review for 3. Cumulative effort reached 55, with 59–90 remaining and 114–145 projected overall. Extra checks covered the two process exits, scheduler takeover, invalidation before the first start and actual status after manual actions. All 24 checks remain in scope.
+
 Sanitized evidence stays under local `artifacts/verification/p03/`. Inspect `T01-design.md`, `T01-exit.md`, `T02-runtime/REPORT.md`, `T02-probe/verified.json`, `T03-workspace/summary.md`, `T03-workspace/restored.json`, `T04/REPORT.md`, `T04-site/platform-counts.json` and `T04-site/reconciled.json`. Live five-role execution, Windows end-to-end denials, issue-specific approvals and candidate invalidation still require separate verification on the same build.
