@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Validation plan](../acceptance.md) · [Windows port](windows-runner.md) · [Login reuse](codex-login.md) · [18 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/README.md)
 
-**T01–T06 passed the interim checks without inference. T07 ran the one authorized real task. It failed and dispatch stopped.** The user approved the [community port](windows-runner.md) and the 12 person-day limit. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
+**T01–T06 passed the interim checks without inference. T07 has run three times. The latest candidate failed the material check.** The user approved the [community port](windows-runner.md) and removed the P02 effort cap. All 18 checks and effort reports remain required. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
 
 ## Five decisions
 
@@ -12,7 +12,7 @@
 | 2. Include a minimal port in P02 | Start with a personal Codex Runner on Windows x64. Select a machine explicitly for a single-node LOOP. Run serially at first. Native Windows CI stays in P06 |
 | 3. Reuse an existing sign-in | Run the Runner and local Codex under the same Windows user. Prefer the existing ChatGPT login. Never copy personal credentials across machines or silently switch identity, machine, model or authentication to an API key |
 | 4. Use the official sandbox | Use the Codex Windows sandbox for Codex commands. Disable unsupported features. No unrestricted fallback or custom security mechanism |
-| 5. Limit effort | T01 must compile and test key assumptions. Re-estimate at the end of T04. If the estimated cumulative effort for the minimum version exceeds **12 person-days**, pause further development. Give the user causes, scope reductions and alternative routes for a decision |
+| 5. Report effort | Compile and test key assumptions in T01. Re-estimate after T04. Report estimated person-hours, cumulative effort, remaining work and reasons for changes after each stage, fix and retest. Keep all checks and continue regardless of hours alone |
 
 ## From workbench to result
 

@@ -31,7 +31,7 @@ The native Codex 0.179.0 CLI used a named MXC permission profile on Windows. Wit
 | One future fix, retest and re-review cycle | 8 |
 | **Total estimate** | **94** |
 
-The T04 forecast exceeded the previous 88-hour limit. Development paused before T05. The user approved continuing with a **12 person-day (96 hour)** cumulative limit and all 18 checks. Pause again if the estimate exceeds this limit. Estimates reflect engineering effort and exclude approval and job queue delays.
+The T04 forecast exceeded the previous 88-hour limit. Development paused before T05. The user approved continuing with a **12 person-day (96 hour)** cumulative limit and all 18 checks. This historical limit was lifted after the third attempt in T07. Estimates reflect engineering effort and exclude approval and job queue delays.
 
 T05 must check official records for the same session before removing the temporary HOME. The [Codex completion event](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53) carries usage. The [LoopForge adapter](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256) can fill a missing field with the requested model. Detect [model reroutes](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689). Mark missing independent evidence of the actual model as BLOCKED. A fallback is a FAIL and stops dispatch.
 
@@ -42,6 +42,12 @@ T05 must check official records for the same session before removing the tempora
 - One probe returned success with an empty catalog on immediate readback at an accelerated three-second heartbeat. A late heartbeat is a possible cause, still unconfirmed. Use the default 30-second interval and verify the owner view and catalog after the next heartbeat. Stop dispatch if the catalog disappears or the identity differs. The owner must verify again. Retest the short interval in T08.
 - Estimated effort through T06 is 64 hours, including two hours from the fix and retest reserve in T05 and T06. T07–T10 account for 24 more hours. With six hours still in reserve, the total forecast is 94 hours. The limit and acceptance scope are unchanged.
 
+## T07 candidate and effort
+
+- Parent `92ad8f2` pins fork `d7aa4a5f`, matching the [Linux build](https://github.com/TiyXR/LoopForge/actions/runs/51782510907) and offline package `0.1.0.3`. All five Windows and Linux binaries had identical digests before and after the pin. All 49 top-level Windows tests passed three times.
+- A local fixture with fixed responses, a Chinese path and no sign-in fed the official CLI 0.179.0 JSONL directly to the parser with the matching Gate. Only live Windows tasks [expose the Gate directly](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/tests/suite/code_mode.rs#L1189-L1229). The adapter pairs wrapper, read and Gate events by ID and still requires exact material and answer checks. It recognizes only the observed PowerShell 7 warning and uses the existing [x/text](https://github.com/golang/text/blob/v0.44.0/encoding/simplifiedchinese/gbk.go) dependency to check the temporary HOME for this run. Other locales and tool forms may be rejected.
+- Estimated effort after the first three attempts reached 75–76 hours. T08–T10 require an estimated 20 more hours. One comparable fix and retest adds about four hours, bringing the forecast to 99–100 hours. The former 96-hour limit triggered a pause before a fourth fix. The user then lifted the P02 effort cap, retained all 18 checks and effort reporting, and authorized continuation.
+
 ## T01 determines feasibility
 
 The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` based on Tencent [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6). Static traversal from `cmd/agentflow-runner` found roughly 293 non-test Go files and 66,000 lines in the internal dependency tree. Platform symbols or missing implementations affected 21 files. Including shell, path and permission assumptions brought the review scope to about 64 files. Compilation and execution determine the actual changes.
@@ -49,12 +55,12 @@ The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` base
 1. Pin both commits. Check the [upstream build targets](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63) and [Go dependencies](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod). Follow the [design rules](../../../agents/service-scope.md) to research upstream ports, versions, maintenance, licensing and limits online. Record adoption decisions, minimal changes, removals and retests.
 2. In the existing checkout, build `./cmd/agentflow-runner` for `windows/amd64` and `linux/amd64` with a toolchain matching `go.mod`. Record targets, dependencies, original errors and reproduction commands. Separate compiler blockers, runtime behavior and deferrable features. Record a missing toolchain as `BLOCKED`.
 3. On Windows check startup prerequisites, user identity, CLI discovery, sandbox availability, cancellation and local connectivity. If the baseline fails to build, record the blocker and independent probes. Complete the executable checks in T02. Cross-compilation alone cannot establish Windows behavior.
-4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Re-estimate at the end of T04 and pause whenever the total estimate exceeds 12 person-days. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
+4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Re-estimate at the end of T04. Report incremental, cumulative and remaining person-hours and explain changes after each stage, fix and retest. An increase in hours alone does not trigger a pause. Obtain a decision before changing direction or reducing acceptance scope.
 
 | Cumulative scope | Estimate | Treatment |
 | --- | --- | --- |
 | Feasibility | 1–2 person-days | Included in the minimum |
-| Single-user Codex minimum | 6–10 person-days | Initial estimate, superseded by the T04 decision |
+| Single-user Codex minimum | 6–10 person-days | Initial estimate, updated in stage reports |
 | Everyday Git development workspace | 15–25 person-days | Assess later |
 | Full multi-CLI and terminal support | 35–60 person-days | Development unapproved |
 

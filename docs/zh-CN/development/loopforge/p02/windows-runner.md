@@ -31,7 +31,7 @@ Windows 原生 Codex 0.179.0 使用官方 MXC 命名权限。在空登录条件�
 | 预留一次后续修复复测和重审 | 8 |
 | **累计预测** | **94** |
 
-T04 后的预测超过原 88 小时上限，已在 T05 前暂停。用户批准继续，累计上限调至 **12 人日（96 小时）**。保留 18 项验收。下次预计超限时再次暂停。以上按等效工程投入计算，审批和作业排队不计入。
+T04 后的预测超过原 88 小时上限，已在 T05 前暂停。用户批准继续，累计上限调至 **12 人日（96 小时）**。保留 18 项验收。这项历史上限已于 T07 第三轮后取消。以上按等效工程投入计算，审批和作业排队不计入。
 
 T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53)含用量，[LoopForge 适配器](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256)可能用请求模型填补空字段。必须识别[模型改道事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689)。实际模型缺少独立佐证时标为 BLOCKED，发现回退时判 FAIL 并停派。
 
@@ -42,6 +42,12 @@ T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事
 - 3 秒加速心跳下出现一次探测成功后目录为空。旧心跳晚到可能引起该现象，尚未证实。使用默认 30 秒心跳，探测后再等一次心跳，核对机主界面和目录。若目录丢失或身份不符，停止本次派发，由机主重新核验。保留快速心跳场景供 T08 复验。
 - T06 后累计估算 64 小时，含 T05 和 T06 已用的 2 小时修复及复测预留。T07–T10 预计 24 小时，剩余预留 6 小时，总估算 94 小时。上限与验收项不变。
 
+## T07 同源候选与投入
+
+- 主仓 `92ad8f2` 固定 Fork `d7aa4a5f`，对应 [Linux 构建](https://github.com/TiyXR/LoopForge/actions/runs/51782510907) 和离线包 `0.1.0.3`。双目标 5 个程序在固定前后摘要一致。Windows 49 项顶层用例各 3 次通过。
+- 官方 CLI 0.179.0 在空登录、中文路径、固定回环响应下，配合同版 Gate 验证了从实际 JSONL 到解析器的完整路径。仅在 Windows 实际任务中[直接提供 Gate](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/tests/suite/code_mode.rs#L1189-L1229)。按 ID 核对包装、读取和 Gate，仍要求通过完整材料及最终答案比对。仅兼容实测的 PowerShell 7 提示，以现有 [x/text](https://github.com/golang/text/blob/v0.44.0/encoding/simplifiedchinese/gbk.go) 校对本轮 HOME。其他本地化或工具形态可能被拒绝。
+- 前三轮结束后累计预计 75–76 人时。T08–T10 按原计划需 20 人时，另一次同规模修复复测预计 4 人时，合计 99–100 人时。按当时的 96 人时上限在第四轮修复前暂停。用户随后明确取消 P02 工时硬上限，保留全部 18 项验收与工时报告，恢复开发。
+
 ## T01 先回答能否移植
 
 调研基线为腾讯 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 对应的团队 Fork `db16a44aef68706d9d7555306a5f1e723ecbcdca`。从 `cmd/agentflow-runner` 静态追踪项目内部依赖约 293 个非测试 Go 文件，约 6.6 万行。21 个文件命中平台相关符号或缺少 Windows 实现，扩大到 Shell、路径和权限后约 64 个文件需要检查。此为排查范围，实际差异以编译和运行结果为准。
@@ -49,12 +55,12 @@ T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事
 1. 锁定双仓提交，复查[上游构建目标](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63)和 [Go 依赖](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod)。按[设计规则](../../../agents/service-scope.md)联网核对上游是否已有移植、相关库版本、维护、许可及限制。记录采用或放弃的依据、最小修改位置、替换清单和复测项。
 2. 在现有检出内用匹配 `go.mod` 的工具链分别构建 `./cmd/agentflow-runner` 的 `windows/amd64` 和 `linux/amd64`。保留目标、依赖、原始错误及复现命令。根据编译器输出区分编译阻塞、运行语义差异和可延后能力。缺工具链记 `BLOCKED`。
 3. 在真实 Windows 上检查二进制启动条件、用户身份、CLI 发现、沙箱可用性、取消与本地连接。首轮未生成可执行文件时，记录阻断和独立探测结果，T02 补验。不得将跨编译成功当成 Windows 实测。
-4. 估算可行性、实现、集成、验收和修复的累计人日，列假设与风险。T04 结束重估。任何阶段预计累计超过 12 人日即暂停。先提交减项、等待上游或 Linux 另行登录等选择，未经决定不改路线。
+4. 估算可行性、实现、集成、验收和修复的累计人日，列假设与风险。T04 结束重估。各阶段及每次修复复测后报告本次、累计和剩余等效人时，注明偏差原因。工时增加不触发暂停。未获决定不改变路线或删减验收。
 
 | 累计范围 | 讨论估算 | 处理 |
 | --- | --- | --- |
 | 可行性验证 | 1–2 人日 | 包含在最小版内 |
-| 单用户 Codex 最小版 | 6–10 人日 | 原讨论估算，现以 T04 决定为准 |
+| 单用户 Codex 最小版 | 6–10 人日 | 早期估算，按最新阶段报告更新 |
 | 日常 Git 开发工作区 | 15–25 人日 | 后续另评 |
 | 多 CLI、终端等完整支持 | 35–60 人日 | 未批准开发 |
 

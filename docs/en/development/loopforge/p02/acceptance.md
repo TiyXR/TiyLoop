@@ -2,7 +2,7 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**The first T07 run failed. There was no retry.** Candidate `0.1.0.1` passed P02-09 for manual dispatch and lease acquisition. P02-10 failed to verify the real read. P02-11 lacks evidence of the actual model. P02-16 covers cleanup and retained sign-in after failure only. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**On the third candidate, `0.1.0.3`, P02-09 passed, 10 failed and 11 and 16 remain blocked.** All 19 fields matched. The selected machine claimed the task once. The CLI reported a command start without confirming a complete read. Cleanup and retained sign-in cover only the failure path. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
 
 ## Common fixture and observations
 
@@ -25,7 +25,7 @@ Start with model-free checks on fictional input. Before real calls, confirm the 
 
 | ID | Check | Action and expectation | Minimum evidence |
 | --- | --- | --- | --- |
-| P02-01 | Design and effort | Review open-source choices, compile both targets and list blockers and estimates. Re-estimate after T04. Pause for a decision whenever total effort is forecast above 12 person-days | Sources, versions, licenses, build output, estimate and decision |
+| P02-01 | Design and effort | Review open-source choices, compile both targets and list blockers and estimates. Re-estimate after T04. Report stage, cumulative and remaining effort, including fixes and retests. Explain changes. P02 has no hard cap on hours | Sources, versions, licenses, build output, estimate and decision |
 | P02-02 | Common source | Build the Windows x64 EXE and Linux control from the frozen commit. Verify platform compatibility and startup on Windows without online GitHub installation | Both commits, gitlink, toolchain, digests and startup |
 | P02-03 | Binding and heartbeat | Bind a personal machine as the local user. Show correct OS, version and online state. Stop and reconnect under the same identity | Machine ID, binding and heartbeat timeline, reconnection |
 | P02-04 | Capability matching | Accept only verified Windows Codex work. Reject unknown capability and unsupported arbitrary scripts before spawning processes | Capabilities, dispatch decision and process observations |
