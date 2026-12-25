@@ -160,6 +160,77 @@ class Delivery(unittest.TestCase):
                                       full_blob_bytes=sum(blob(cache, d).stat().st_size for d in required),
                                       withheld_bytes=reused, cache_bytes=size(cache), package_bytes=package)))
 
+    def test_historical_parent(self):
+        cache = self.root / "history"
+        old, current = self.parent, "c" * 40
+        version, digest, _ = self.cases["A"]
+        output = self.root / "rebuilt"
+        guide = b"Instructions at the earlier commit\n"
+        missing_link = False
+        git = p01.git
+
+        # Simulate HEAD advancing to a different gitlink without changing the checkout.
+        def history(*args):
+            if args[0] == "rev-parse":
+                return current.encode()
+            if args == ("cat-file", "-t", current):
+                return b"commit"
+            if args[:2] == ("ls-tree", current):
+                return f"160000 commit {'0' * 40}\tintegrations/loopforge".encode()
+            if args[:2] == ("ls-tree", old) and missing_link:
+                return b""
+            if args == ("show", f"{current}:tools/delivery/INSTALL.md"):
+                return b"Current instructions\n"
+            if args == ("show", f"{old}:tools/delivery/INSTALL.md"):
+                if guide is None:
+                    raise subprocess.CalledProcessError(128, "git show")
+                return guide
+            return git(*args)
+
+        with patch.object(p01, "git", side_effect=history):
+            p01.fetch(version, digest, cache, self.regctl, SOURCE, parent=old)
+            for wrong in (None, current, old[:8]):
+                with self.assertRaises(ValueError):
+                    p01.export(version, digest, cache, self.regctl, output, parent=wrong)
+                self.assertFalse(output.exists())
+            args = ["p01.py", "export", "--parent", old, "--version", version, "--candidate", digest,
+                    "--cache", str(cache), "--output", str(output), "--regctl", str(self.regctl)]
+            with patch("sys.argv", args), redirect_stdout(StringIO()):
+                p01.main()
+            record = json.loads((output / "version.json").read_bytes())
+            self.assertEqual((record["parent"], record["gitlink"]), (old, self.fork))
+            self.assertEqual((output / "INSTALL.md").read_bytes(), guide)
+            self.assertEqual(record["files"]["INSTALL.md"]["sha256"], sha256(guide).hexdigest())
+            guide = None
+            missing = self.root / "missing-guide"
+            with self.assertRaises(subprocess.CalledProcessError):
+                p01.export(version, digest, cache, self.regctl, missing, parent=old)
+            self.assertFalse(missing.exists())
+            missing_link = True
+            with self.assertRaisesRegex(ValueError, "Missing LoopForge gitlink"):
+                p01.export(version, digest, cache, self.regctl, missing, parent=old)
+            self.assertFalse(missing.exists())
+
+    def test_damaged_index_preserves_cache(self):
+        cache = self.root / "damaged"
+        self.fetch(cache, "A")
+        index = cache / "index.json"
+
+        def contents():
+            return {p: (p.stat().st_mtime_ns, sha256(p.read_bytes()).digest())
+                    for p in cache.rglob("*") if p.is_file()}
+
+        for invalid in (None, b"{"):
+            if invalid is None:
+                index.unlink()
+            else:
+                index.write_bytes(invalid)
+            before = contents()
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                self.fetch(cache, "C")
+            self.assertEqual(failure.exception.cmd[1:], ["tag", "ls", "ocidir://."])
+            self.assertEqual(contents(), before)
+
     def test_rejections_and_recovery(self):
         cache = self.root / "faults"
         self.fetch(cache, "A")

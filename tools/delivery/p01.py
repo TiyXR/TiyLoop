@@ -103,7 +103,9 @@ class Cache:
 def fetch(version, candidate, cache, regctl, source=REPO, parent=None):
     layout = Cache(version, candidate, cache, regctl)
     layout.root.mkdir(parents=True, exist_ok=True)
-    if not (layout.root / "oci-layout").is_file() and any(layout.root.iterdir()):
+    if (layout.root / "oci-layout").is_file():
+        layout.run("tag", "ls", "ocidir://.")
+    elif any(layout.root.iterdir()):
         raise ValueError("Use an empty directory or an existing OCI layout for the cache")
     # Local fixture repositories are relative to the layout's parent.
     layout.load(source.replace("ocidir://./", "ocidir://../", 1), parent=parent)
