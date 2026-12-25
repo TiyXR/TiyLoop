@@ -2,7 +2,7 @@
 
 [任务与顺序](README.md) · [Runner](windows-runner.md) · [角色](roles.md) · [设计检查](design-gate.md) · [总验收](../acceptance.md) · [English](../../../../en/development/loopforge/p03/acceptance.md)
 
-**初始状态为 24 项全部 `NOT_RUN`。** 本页定义如何验证。实际执行时逐项记录 `NOT_RUN`（未执行）、`BLOCKED`（缺前提或可信证据）、`FAIL`（实际不符）或 `PASS`（全部达标）。预期拒绝必须有真实拒绝和无副作用的证据。只看界面提示或 Agent 自述不能判通过。
+**[可行性记录](feasibility.md)支持 P03-01 为 `PASS`。P03-02 至 P03-24 在最终候选上均为 `NOT_RUN`。** 本页定义如何验证。实际执行时逐项记录 `NOT_RUN`（未执行）、`BLOCKED`（缺前提或可信证据）、`FAIL`（实际不符）或 `PASS`（全部达标）。预期拒绝必须有真实拒绝和无副作用的证据。只看界面提示或 Agent 自述不能判通过。
 
 ## 统一样例与对照
 

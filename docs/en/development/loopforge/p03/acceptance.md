@@ -2,7 +2,7 @@
 
 [Tasks and sequence](README.md) · [Runner](windows-runner.md) · [Roles](roles.md) · [Design checks](design-gate.md) · [Overall acceptance](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/acceptance.md)
 
-**All 24 checks start as `NOT_RUN`.** This page specifies how to verify them. Record `NOT_RUN` for unexecuted cases, `BLOCKED` for missing prerequisites or reliable evidence, `FAIL` for an observed mismatch or `PASS` when all criteria are met. Expected denials need evidence of the denial and absence of side effects. UI messages or agent claims alone are insufficient.
+**[Feasibility evidence](feasibility.md) supports `PASS` for P03-01. P03-02 through P03-24 are `NOT_RUN` on the final candidate.** This page specifies how to verify them. Record `NOT_RUN` for unexecuted cases, `BLOCKED` for missing prerequisites or reliable evidence, `FAIL` for an observed mismatch or `PASS` when all criteria are met. Expected denials need evidence of the denial and absence of side effects. UI messages or agent claims alone are insufficient.
 
 ## Common sample and controls
 

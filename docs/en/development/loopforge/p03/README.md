@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Windows Runner](windows-runner.md) · [Roles](roles.md) · [Design checks](design-gate.md) · [24 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/README.md)
 
-**All five decisions are approved. Implementation and validation have yet to start. All 24 checks are `NOT_RUN`.** Use one small requirement to demonstrate both outcomes. With a valid design, five roles can take it through independent review and testing. With an invalid design, even manual intervention cannot start the development process.
+**[Batch A](feasibility.md) is complete. P03-01 passed. The other 23 checks are `NOT_RUN` on the final candidate.** Use one small requirement to demonstrate both outcomes. With a valid design, five roles can take it through independent review and testing. With an invalid design, even manual intervention cannot start the development process.
 
 ## Five approved decisions
 
@@ -14,7 +14,7 @@
 | 4. Independent approval in a single-operator environment | Use separate ordinary developer and reviewer test identities in the existing platform account system. The user retains administrator authority. Test approval per issue on two fictional cases. The user still decides development and clearance separately for every real security exception |
 | 5. Complete the validation cycle | Approval covers small synthetic CSV materials in the existing project, a local task branch, real calls by all five roles via local sign-in, and necessary fixes and retests. Retain 24 checks and phased effort reports without a hard cap. Keep customer data and JAWorld out of scope. Do not merge the sample implementation into the development line |
 
-This deliverable records the plan and acceptance criteria. Follow the handoffs below when implementation starts. Approval excludes releases, customer deployment, parent repository pushes, extra projects and worktrees.
+Implementation follows the handoffs below. Approval excludes releases, customer deployment, parent repository pushes, extra projects and worktrees.
 
 ## Architecture and ownership
 

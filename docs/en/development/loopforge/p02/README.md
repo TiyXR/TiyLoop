@@ -4,7 +4,7 @@
 
 **P02 passed [all 18 acceptance checks](acceptance.md).** On 2026-12-25 the Kylin workbench ran a task on a personal Windows x64 Runner using its existing ChatGPT sign-in. It read the fictional inventory for this run and returned the independently calculated answer. The original sign-in remained valid. Scope is limited to a manually selected machine and one read-only node at a time.
 
-Attempt five passed check 11 through [layered verification](codex-login.md). The workbench distinguishes CLI verification from unverified server attribution. The first four attempts remain failed. The [community port and effort report](windows-runner.md) covers the candidate regression tests and estimates. P03 has not started.
+Attempt five passed check 11 through [layered verification](codex-login.md). The workbench distinguishes CLI verification from unverified server attribution. The first four attempts remain failed. The [community port and effort report](windows-runner.md) covers the candidate regression tests and estimates. [P03](../p03/README.md) has started.
 
 ## Five decisions
 
