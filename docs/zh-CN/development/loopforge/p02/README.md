@@ -2,7 +2,7 @@
 
 [架构](../README.md) · [总验收](../acceptance.md) · [Windows 移植](windows-runner.md) · [登录复用](codex-login.md) · [18 项验收](acceptance.md) · [English](../../../../en/development/loopforge/p02/README.md)
 
-**T01–T05 阶段验证已通过，进入 T06 工作台集成。** 用户已批准[社区适配](windows-runner.md)及 12 人日上限。 P01 已通过麒麟离线部署与无模型运行验收。P02 要让操作者在同一个工作台指定一台 Windows 个人执行机，使用该机已有的 ChatGPT 登录和选定的模型，读一份虚构材料并返回能独立核验的答案。操作者原来的 Codex 仍可使用。
+**T01–T06 已完成无模型阶段验证。T07 真实调用须单独确认范围。** 用户已批准[社区适配](windows-runner.md)及 12 人日上限。P01 已通过麒麟离线部署与无模型运行验收。P02 要让操作者在同一个工作台指定一台 Windows 个人执行机，使用该机已有的 ChatGPT 登录和选定的模型，读一份虚构材料并返回能独立核验的答案。操作者原来的 Codex 仍可使用。
 
 ## 五项决定
 

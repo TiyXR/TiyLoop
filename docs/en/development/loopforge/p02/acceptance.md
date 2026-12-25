@@ -2,7 +2,7 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**T05 verified local sign-in and cross-machine catalog discovery without a model turn. All 18 checks await final candidate verification.** The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**T06 froze the candidate and verified the workbench across machines without a real model task.** P02-09 still needs dispatch and lease evidence. T07 will check P02-10 and P02-11. Final acceptance of the 18 checks remains open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
 
 ## Common fixture and observations
 

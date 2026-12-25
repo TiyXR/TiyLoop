@@ -35,6 +35,13 @@ T04 后的预测超过原 88 小时上限，已在 T05 前暂停。用户批准�
 
 T05 应在临时 HOME 清理前核对同会话的官方记录。[Codex 完成事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53)含用量，[LoopForge 适配器](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256)可能用请求模型填补空字段。必须识别[模型改道事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689)。实际模型缺少独立佐证时标为 BLOCKED，发现回退时判 FAIL 并停派。
 
+## T06 固定候选与现场复核
+
+- 主仓 `eab2e62617f679fc7255d296cf4ac7900f875200` 固定 Fork `868662c042bbb64c631c5e87079080320a610ee2`。离线候选 `0.1.0.1` 的[平台镜像构建](https://github.com/TiyXR/LoopForge/actions/runs/51774736457/attempts/1)通过。Windows Runner 与 Gate 来自同一 Fork 提交的本机构建。核验提交及摘要后，仅更新麒麟平台容器，移除早期临时程序挂载。MySQL 镜像、容器和两条 P01 记录均保留。再次用 Compose 重建时显式指定本次 `LOOPFORGE_IMAGE`，核对隔离执行镜像与执行许可。
+- 体验项目最初没有成员。按上游规则，将唯一的机主账号加入为普通项目成员，再将个人机共享给该项目。项目所有者与默认 LOOP 不变。Windows 任务仍限定机主本人。
+- 3 秒加速心跳下出现一次探测成功后目录为空。旧心跳晚到可能引起该现象，尚未证实。使用默认 30 秒心跳，探测后再等一次心跳，核对机主界面和目录。若目录丢失或身份不符，停止本次派发，由机主重新核验。保留快速心跳场景供 T08 复验。
+- T06 后累计估算 64 小时，含 T05 和 T06 已用的 2 小时修复及复测预留。T07–T10 预计 24 小时，剩余预留 6 小时，总估算 94 小时。上限与验收项不变。
+
 ## T01 先回答能否移植
 
 调研基线为腾讯 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 对应的团队 Fork `db16a44aef68706d9d7555306a5f1e723ecbcdca`。从 `cmd/agentflow-runner` 静态追踪项目内部依赖约 293 个非测试 Go 文件，约 6.6 万行。21 个文件命中平台相关符号或缺少 Windows 实现，扩大到 Shell、路径和权限后约 64 个文件需要检查。此为排查范围，实际差异以编译和运行结果为准。

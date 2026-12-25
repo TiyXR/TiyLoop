@@ -23,7 +23,13 @@
 2026-12-25，Fork `26370068ac` 在同一 Windows 用户下复用了 CLI 0.179.0 的文件式 ChatGPT 登录。首版 `822d15ff` 误拒官方配置中的 `model_provider: null`。按[官方配置协议](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts)区分默认值、缺失和空字符串，再用 [modelProvider/list](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#model-provider-configuration) 核实生效的提供方和地址。测试未修改个人配置。
 
 - 麒麟平台的机主接口、Runner 与独立 CLI 核对了账号和工作区别名、9 个可见模型和目标型号的 6 个推理档位。探测后仅开放目录能力。超时离线后目录和身份失效，同一机器重连需重新探测。
-- 受控续期和身份切换测试通过。Windows 普通用户因错误 1314 跳过的 4 个文件符号链接场景在麒麟复验通过。未观察到真实续期，未调用模型。待 T06 冻结制品后复核，真实调用前单独确认范围。
+- 受控续期和身份切换测试通过。Windows 普通用户因错误 1314 跳过的 4 个文件符号链接场景在麒麟复验通过。未观察到真实续期，未调用模型。T08 继续单列真实续期观察结果。
+
+## T06 工作台预检
+
+- 机主通过工作台主动探测。Windows Runner `0.13.10` 与 Codex CLI `0.179.0` 报告的 9 个模型、目标模型的 6 档推理设置以及账号和工作区别名，与独立 CLI 检查一致。选择 `gpt-6.3-astra` 和 `high`。工作台与接口返回相同的单次选择，绑定机主、执行机、角色与 LOOP 版本、说明摘要、材料路径和文件摘要。
+- 预检会阻止缺失摘要和额外输入。材料摘要改动后即使改回原值也要重新预检，确认框默认不勾选。测试在确认前取消，未创建 Run。先确认真实调用范围，再重新连接、探测和预检。
+- T07 要根据 Run、节点、Runner 任务和会话关联证据。公开轨迹可能省略实际模型来源。按本次任务核对读取事件和同一线程的 `account/usage/read` 来源、模型与推理档位。只保存核验所需的脱敏字段，缺少独立来源时标记 BLOCKED。
 
 ## 登录兼容与异常
 

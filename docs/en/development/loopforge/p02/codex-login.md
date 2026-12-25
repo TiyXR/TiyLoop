@@ -23,7 +23,13 @@
 On 2026-12-25 Fork `26370068ac` reused the same Windows user's file-backed ChatGPT sign-in with CLI 0.179.0. The first build `822d15ff` rejected the official default `model_provider: null`. The fix follows the [configuration schema](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts) to distinguish the default from an absent field or empty string. It checks the effective provider and endpoint through [modelProvider/list](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#model-provider-configuration). The test left personal settings unchanged.
 
 - The owner API on Kylin, the Runner and an independent CLI check agreed on the account and workspace aliases, nine visible models and six effort levels for the target model. Only catalog discovery was enabled. Timeout cleared the catalog and identity. Reconnecting the same machine required a fresh probe.
-- Controlled refresh and account change tests passed. Four file symlink scenarios skipped on Windows due to error 1314 passed on Kylin. No natural refresh was observed and no model turn was started. Recheck the frozen T06 artifacts and confirm the scope separately before a real call.
+- Controlled refresh and account change tests passed. Four file symlink scenarios skipped on Windows due to error 1314 passed on Kylin. No natural refresh was observed and no model turn was started. Report natural refresh observations separately in T08.
+
+## T06 workbench preflight
+
+- The owner started discovery in the workbench. Windows Runner `0.13.10` and Codex CLI `0.179.0` agreed with the independent CLI check on nine models, six reasoning levels for the target model, and both account and workspace aliases. The operator selected `gpt-6.3-astra` and `high`. The workbench and API returned the same one-time selection, including owner, machine, role and LOOP revisions, instruction hash, material path and file digest.
+- Preflight blocked missing digests and extra input. Changing the digest and then restoring it still required a new check. The confirmation box started unchecked. The test canceled before confirmation and created no Run. Confirm the scope of the real call before reconnecting, repeating discovery and running preflight.
+- For T07, correlate the Run, node, Runner task and session. The public timeline can omit the source of actual model data. Check the material read event and same-thread `account/usage/read` source, model and effort for that task. Retain only the necessary redacted fields. Mark the check BLOCKED if independent evidence is missing.
 
 ## Login compatibility and failure handling
 
