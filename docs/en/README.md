@@ -17,7 +17,7 @@
 ## P02 · Native Windows Runner and Codex
 
 - [Five decisions, technical plan and ten tasks](development/loopforge/p02/README.md)
-- [Feasibility, effort limit, port and deployment](development/loopforge/p02/windows-runner.md)
+- [Feasibility, effort estimates, port and deployment](development/loopforge/p02/windows-runner.md)
 - [Local account login, model discovery and real invocation](development/loopforge/p02/codex-login.md)
 - [P02-01 through P02-18 criteria and evidence](development/loopforge/p02/acceptance.md)
 

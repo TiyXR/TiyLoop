@@ -2,9 +2,9 @@
 
 [Architecture](../README.md) · [Validation plan](../acceptance.md) · [Windows port](windows-runner.md) · [Login reuse](codex-login.md) · [18 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/README.md)
 
-**T01–T06 passed the interim checks without inference. T07 attempt four verified a real file read and answer digest. The platform withheld the result because the actual model and reasoning effort could not be verified for that thread.** The user approved the [community port](windows-runner.md) and removed the P02 effort cap. All 18 checks and effort reports remain required. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
+**P02 passed [all 18 acceptance checks](acceptance.md).** On 2026-12-25 the Kylin workbench ran a task on a personal Windows x64 Runner using its existing ChatGPT sign-in. It read the fictional inventory for this run and returned the independently calculated answer. The original sign-in remained valid. Scope is limited to a manually selected machine and one read-only node at a time.
 
-From attempt five, check 11 uses [layered verification](codex-login.md). All 18 checks still apply. Attempt four remains failed.
+Attempt five passed check 11 through [layered verification](codex-login.md). The workbench distinguishes CLI verification from unverified server attribution. The first four attempts remain failed. The [community port and effort report](windows-runner.md) covers the candidate regression tests and estimates. P03 has not started.
 
 ## Five decisions
 

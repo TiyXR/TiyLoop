@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.zh-CN.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/README.md)
 
-**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 已通过。P02 将在保留麒麟 Linux 平台和 Linux 执行能力的基础上接入 Windows 个人执行机。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
+**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 和 [P02](p02/acceptance.md) 已通过。麒麟 Linux 平台支持 Linux 执行和 Windows 个人执行机上的手动 Codex 只读任务。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
 
 | 要做的决定 | 阅读入口 |
 | --- | --- |

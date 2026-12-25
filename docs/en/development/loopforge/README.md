@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/README.md)
 
-**TiyLoop maintains its own fork of Tencent LoopForge.** P01 passed. P02 will add personal Windows execution machines alongside the Kylin Linux platform and Linux execution support. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
+**TiyLoop maintains its own fork of Tencent LoopForge.** P01 and [P02](p02/acceptance.md) passed. The Kylin Linux platform supports Linux execution and manual read-only Codex tasks on a personal Windows Runner. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
 
 | Decision | Guide |
 | --- | --- |

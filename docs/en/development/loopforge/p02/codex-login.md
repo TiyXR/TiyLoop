@@ -57,7 +57,13 @@ On 2026-12-25 Fork `26370068ac` reused the same Windows user's file-backed ChatG
 
 On 2026-12-25 the team built the [Codex 0.179.0 Rust client](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/Cargo.toml) in a temporary directory. The [official login component](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/login/src/auth/manager.rs) selected the original local ChatGPT identity. About 32 minutes after the fourth run ended, a single [`get_task_usage` call](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/src/client/task_usage.rs#L12-L137) specified only its root thread with no descendants. The check listed no other chats and started no model turn. Account and workspace aliases and the original login file metadata matched before and after the check.
 
-The one matching row had status `unavailable`, source `unknown`, no groups and no data timestamp. The response identifies the thread but cannot establish the actual model, reasoning effort or cost. The historical run remains failed and checks 10, 11 and 16 remain `BLOCKED`. The Runner did not adopt this component. Cleanup removed the temporary sources, toolchain, caches and executable. Redacted results stay on the local machine.
+The one matching row had status `unavailable`, source `unknown`, no groups and no data timestamp. The response identifies the thread but cannot establish the actual model, reasoning effort or cost. Attempt four remains failed. Checks 10, 11 and 16 remain `BLOCKED` on that candidate. The Runner did not adopt this component. Cleanup removed the temporary sources, toolchain, caches and executable. Redacted results stay on the local machine.
+
+## Observations from attempt five
+
+Candidate `0.1.0.5` used Codex CLI `0.179.0`. In the disposable task HOME, the Runner checked the unique execution thread, one completed turn, the explicit model and reasoning effort, and cumulative usage per response. The CLI selection matched the frozen workbench selection. The read, material digest, Gate and final text all passed verification.
+
+The server returned explicit null for usage on that thread. The workbench marked the result as verified by the CLI and unverified by the server. This run exercised layered delivery. It did not establish the server model, reasoning depth or cost. Controlled tests covered matching and mismatching nonempty groups, missing fields and lookup errors. Recheck the record format and affected acceptance criteria after a CLI upgrade.
 
 ## Login compatibility and failure handling
 

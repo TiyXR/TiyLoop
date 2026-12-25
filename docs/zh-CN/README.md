@@ -17,7 +17,7 @@
 ## P02 · Windows 原生 Runner 与 Codex
 
 - [五项决定、技术方案与十个任务](development/loopforge/p02/README.md)
-- [可行性、投入上限、移植和部署](development/loopforge/p02/windows-runner.md)
+- [可行性、投入估算、移植和部署](development/loopforge/p02/windows-runner.md)
 - [本机账号登录、模型发现与真实调用](development/loopforge/p02/codex-login.md)
 - [P02-01 至 P02-18 验收条件与证据](development/loopforge/p02/acceptance.md)
 

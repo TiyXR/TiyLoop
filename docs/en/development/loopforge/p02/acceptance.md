@@ -2,7 +2,12 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**On candidate `0.1.0.4` in attempt four, P02-09 passed. Checks 10, 11 and 16 remain BLOCKED.** All 19 fields matched and there was one claim. The CLI read the full material and the answer digest matched. The platform failed the run because the thread lacked actual model and effort evidence. It did not retain the final text or verify the Gate file on disk. Failure cleanup and the original sign-in were verified. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**All 18 checks passed on 2026-12-25.** One candidate `0.1.0.5`, parent `bdd1609`, fork `b9d34b99`. T09 independently reviewed 01–17. T10 consolidated the results and confirmed 18. The table retains every criterion. Per-check evidence and earlier failures remain on the local machine.
+
+- **01–08** Both platforms used the same revision. Reconnection preserved the Windows machine and owner. The official sandbox allowed reading and denied writing. The real CLI recognized the existing ChatGPT sign-in and selected model.
+- **09–11** Attempt five had one submission and one claim. All 19 frozen fields matched. The file digest stayed unchanged. The read event, final text, Gate and independent expectation agreed. Check 11 passed under [layered verification](codex-login.md) with server attribution unverified. The first four attempts remain failed.
+- **12–16** Going offline and reconnecting did not resubmit the task. Controlled cases covered an empty login, model withdrawal, cancellation, refresh conflicts, interruptions, account changes and failure cleanup. Tests verified platform cancellation and process-tree exit before sign-in, then lease and process cleanup with a synthetic identity after sign-in. No natural refresh was observed on the personal account.
+- **17–18** Kylin completed two model-free workflows. The original run, approval and both artifacts survived an offline restart. Independent review covered failures, retests and the [out-of-scope web test issue](windows-runner.md). The P03 prerequisite is met.
 
 ## Common fixture and observations
 

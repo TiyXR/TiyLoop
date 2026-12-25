@@ -57,7 +57,13 @@
 
 2026-12-25，在独立临时目录构建 [Codex 0.179.0 的 Rust 客户端](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/Cargo.toml)。用[官方登录组件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/login/src/auth/manager.rs)限定本机原 ChatGPT 身份。约在第四轮结束 32 分钟后，调用一次 [`get_task_usage`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/src/client/task_usage.rs#L12-L137)，仅传该根线程，后代列表为空。未枚举其他会话，未启动模型。查询前后账号、工作区别名和原登录文件元数据一致。
 
-返回唯一匹配行，状态为 `unavailable`，来源为 `unknown`，分组为空，无数据时间。只能确认同线程查询已返回，无法从中验证实际模型、推理档位或费用。历史 Run 仍为失败，10、11、16 仍为 `BLOCKED`。未将此组件接入 Runner。专用源码、工具链、缓存与程序均已清理，脱敏结果仅存本机。
+返回唯一匹配行，状态为 `unavailable`，来源为 `unknown`，分组为空，无数据时间。只能确认同线程查询已返回，无法从中验证实际模型、推理档位或费用。第四轮历史 Run 仍为失败，该候选的 10、11、16 保留 `BLOCKED`。未将此组件接入 Runner。专用源码、工具链、缓存与程序均已清理，脱敏结果仅存本机。
+
+## 第五轮实测
+
+候选 `0.1.0.5` 配合 Codex CLI `0.179.0`。在新任务的临时 HOME 内，Runner 核对了本次执行独有的线程、单轮完成记录、明确的模型与推理档位以及逐响应累计用量。CLI 观测到的选择与工作台冻结值一致。读取、材料摘要、Gate 和最终文本都通过核验。
+
+同线程服务端用量为明确空值。工作台展示「CLI 已核对，服务端未核实」。本轮验证了分层交付路径，未证实服务端执行模型、推理深度或费用。服务端非空分组匹配、错配、缺失及调用异常通过受控用例验证。升级 CLI 后需重新核实记录格式及受影响的验收项。
 
 ## 登录兼容与异常
 
