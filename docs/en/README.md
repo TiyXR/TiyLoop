@@ -14,6 +14,13 @@
 - [P01-01 through P01-17 criteria and evidence](development/loopforge/p01/acceptance.md)
 - [GHCR + regctl delivery and selection rationale](development/loopforge/p01/delivery-options.md)
 
+## P02 · Native Windows Runner and Codex
+
+- [Five decisions, technical plan and ten tasks](development/loopforge/p02/README.md)
+- [Feasibility, effort limit, port and deployment](development/loopforge/p02/windows-runner.md)
+- [Local account login, model discovery and real invocation](development/loopforge/p02/codex-login.md)
+- [P02-01 through P02-18 criteria and evidence](development/loopforge/p02/acceptance.md)
+
 ## Validation and development
 
 - [Kylin Linux, Rootless Docker, Codex and Windows CI deployment](development/loopforge/deployment.md)

@@ -2,13 +2,14 @@
 
 [TiyLoop](../../../../README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/README.md)
 
-**TiyLoop maintains its own fork of Tencent LoopForge.** P01 is underway. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
+**TiyLoop maintains its own fork of Tencent LoopForge.** P01 passed. P02 will add personal Windows execution machines alongside the Kylin Linux platform and Linux execution support. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
 
 | Decision | Guide |
 | --- | --- |
 | How to customize the interface, refer to the fork and take upstream changes | [Fork and interface](fork.md) |
 | How to prepare the Kylin and Windows environment | [Deployment](deployment.md) |
 | How to deliver the first offline package, assign tasks and decide acceptance | [P01 plan](p01/README.md) · [17 checks](p01/acceptance.md) |
+| How to support Windows execution and reuse Codex sign-in | [P02 plan](p02/README.md) · [Port](p02/windows-runner.md) · [Login](p02/codex-login.md) · [18 checks](p02/acceptance.md) |
 | When the platform can develop TiyLoop | [P01–P10 validation and acceptance](acceptance.md) |
 
 ## Product scope
@@ -26,7 +27,7 @@ flowchart TD
     UI --> L[LoopForge workflows and approvals]
     B -->|Issue and objective revision| L
     L -->|Run state and artifact references| B
-    L --> A[Roles and Codex environment]
+    L --> A[Roles and Codex execution on Windows or Linux]
     A --> G[Local Git branch and review]
     G --> CI[Local CI]
     CI --> W[Native Windows builds and tests]
@@ -63,7 +64,7 @@ The [prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/e
 
 - Use [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) as the first reference. Reuse roles, execution, workflows and approvals. Learn from [Symphony's isolated issue workspaces](https://github.com/openai/symphony/blob/v0.0.3/elixir/README.md). Keep Symphony, Temporal and a second dispatch queue out of this path.
 - Use infrastructure for identity, credentials, access, isolation, network policy and elevation. Revisit requirements, configuration or existing providers first. Only a serious unresolved issue may enter the [security exception process](../../agents/service-scope.md). Each issue needs independent review and administrator approval before development. Retest, independent review and individual administrator clearance of the exact candidate must precede use.
-- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. During P01, retire the old development deployment in the sole `$HOME/tiyloop/dev` directory. Reuse Rootless Docker and migrate no old data. Keep the local Git archive for reference.
+- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. P01 retired the old development stack in the sole `$HOME/tiyloop/dev` directory, retained Rootless Docker and migrated no old data. Keep the local Git archive for reference.
 - After P01–P05 pass, go straight to P10 for a small TiyLoop change. Once P10 passes, continue similar work while validating P06–P09 in parallel. Decide wider adoption and customer rollout after all ten pass.
 - For gaps, check upstream fixes, configuration and existing CI first. Revisit product selection only if necessary. Retain the local archive for comparison and leave 1B.4 paused.
 

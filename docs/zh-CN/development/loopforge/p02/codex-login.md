@@ -1,0 +1,34 @@
+# Codex 本机登录复用与真实调用
+
+[P02 计划](README.md) · [Windows 移植](windows-runner.md) · [验收](acceptance.md) · [English](../../../../en/development/loopforge/p02/codex-login.md)
+
+**首选路径**为同一 Windows 用户在同一台机器上复用已有的 Codex CLI ChatGPT 登录。平台登录识别操作者，个人机器绑定识别 Runner，Codex 登录决定模型调用身份。三者分别核验。在另一台机器重新登录同一账号，无法证明复用了现有登录。
+
+## 先核对现状
+
+- **CLI。** 调研时 Windows CLI 为 `0.179.0`，P01 Linux 镜像打包的是 `0.162.1`。T05 重新确认 Windows 实际执行文件、版本、用户及有效 `CODEX_HOME`。执行 `codex login status` 仅核对认证方式。不得读取或打印凭据内容来做验收。
+- **认证来源。** [OpenAI 认证说明](https://developers.openai.com/codex/auth/)区分文件、系统凭据库、自动选择与临时存储。[上游登录入口](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/conversation_runner_login.go#L105-L172)从 `CODEX_HOME/auth.json` 或默认位置准备任务登录。文件存在不能证明当前使用它。用同用户的实际 CLI 状态和账号查询交叉确认。
+- **两条调用路径。** [模型发现](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/conversation_login_models.go#L134-L180)通过本机 `codex app-server` 查询账号与模型。单节点 LOOP 优先沿用[内置执行器](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/repo/catalog.go#L397-L402)的 `codex exec --json` 及[官方事件流](https://developers.openai.com/codex/noninteractive/)。无需新增常驻 App Server 网关、调度协议或 OAuth 服务。
+
+## 从绑定到回查
+
+1. 操作者在工作台绑定自己的 Windows 机器，在 Codex 行选择「账号登录」。核对该机器所有者与任务执行身份。上游[按用户选择认证来源](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/runner.go#L514-L532)，共享机器和他人发起场景不纳入首轮。禁用自动分配，不使用[可回退到 Key 的定时任务](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/schedule_runner_login_test.go#L197-L223)。
+2. 复用上游本地标准输入输出会话，依次执行 `initialize`、`initialized`、`account/read`（`refreshToken=false`）、`model/list`。对照预期账号和工作区，只在本机形成脱敏别名。上游发现逻辑检查账号非空，模型列表本身没有身份证明能力。身份无法核对时停止。不要将完整账号响应或邮箱传入任务。
+3. 显式选择可用模型 ID 及该模型支持的推理设置。核对机器认证模式 `authMode=local` 和[实际领取任务](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/runner_dispatch.go#L215-L237)的 `credentialSource=local`，避免将个人 Key 模式 `personal` 误判为账号登录。冻结任务修订、机器 ID、账号与工作区别名、认证来源、模型、CLI 版本和材料范围。领取后复核，遇到账号变化、列表缺项或能力失效，终止该次尝试并显示原因。不得使用默认模型兜底。检查个人配置、环境变量与提供方覆盖项是否可能改变来源，只记录命中类别。
+4. 经确认后，从工作台发起[虚构任务](acceptance.md)。Runner 用独立任务目录和官方只读沙箱运行。保留必要的 CLI 事件、退出码、用量与结果。机器页的「测试」也可能发出真实模型请求，须计入本次调用范围，不能替代正式 Run。
+5. 用 Run ID 串联节点、Runner 任务 ID、实际机器、CLI 会话与结果。核对同一次调用的实际模型标识和登录来源，结束后再查原客户端登录状态与别名。界面选择、请求参数、模型自述或非零用量单独均不足。若事件未提供实际模型，先查同一会话的官方运行记录或服务侧可用记录。缺证标为 `BLOCKED`，不得反推或补造。
+
+## 登录兼容与异常
+
+| 情形 | 现场处理 |
+| --- | --- |
+| 文件式登录可用 | 优先复用 [LoopForge 任务凭据和续期](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/runner-login-refresh.md)。验证独立 CLI HOME、临时授权、宿主续期和退出清理。原始刷新凭据留在执行机原来源，禁止整目录拷贝及任务文件整体回写 |
+| 只有系统凭据库或临时状态 | 先验证官方 CLI 在同用户下能否沿用现有登录且维持任务隔离。若上游私有 HOME 路径无法兼容，记录具体缺口并停止。不得导出钥匙串、切换个人存储方式或静默要求重新登录 |
+| 未登录、过期、换号、CLI 不可用 | 使用独立的空测试配置或受控测试身份，验证明确失败。不得对个人账号执行 `logout`、删除或篡改登录文件，禁止回退到 API Key、其他身份或另一台机器 |
+| 桌面端与 Runner 并存 | 上游的刷新锁不能约束独立 CLI。先串行执行。用上游测试及受控凭据模拟并发、冲突、取消与响应丢失，核对无旧状态覆盖、无错误续接。真实调用前后复核原登录。没有自然续期时，记录真实续期未观察到，不把模拟结果写成真实续期成功 |
+
+## 范围与后续路线
+
+个人凭据、会话缓存、完整原始事件和绑定码不得进入平台业务字段、Git、构建包或模型输入。只允许确认过的任务说明和虚构材料进入模型。工作台记录最少的运行关联数据，现场证据本地脱敏。功能不足时先查官方配置与上游修复，按[安全例外规则](../../../agents/service-scope.md)处理严重缺口。
+
+Linux 另行授权、WSL 和远程 App Server 均保留为评估选项。`0.179.0` 的[远程执行参数限制](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/remote.rs#L9-L58)涉及工作目录、沙箱和配置覆盖，不能直接沿用本地执行参数。本阶段只验证本地研发。OpenAI 的 [App Server 认证说明](https://developers.openai.com/codex/app-server/)对商业或托管服务有明确限制。产品交付前另核对 [Sign in with ChatGPT 的适用范围](https://developers.openai.com/siwc/quickstart/)及可用的正式接入方式。

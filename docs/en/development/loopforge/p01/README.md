@@ -2,7 +2,9 @@
 
 [Architecture](../README.md) · [Fork](../fork.md) · [Deployment](../deployment.md) · [17 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p01/README.md)
 
-**P01 is underway.** Install the team fork from an offline package on Kylin Linux. Exercise real sandbox scripts, human approval, artifact retention and restart. Use the demo project with fictional inputs only. Deliver a traceable candidate package, a usable local workspace and an acceptance report.
+**P01 passed independent review with 17 checks at `PASS`.** The original plan follows. Next stage · [P02](../p02/README.md).
+
+Install the team fork from an offline package on Kylin Linux. Exercise real sandbox scripts, human approval, artifact retention and restart. Use the demo project with fictional inputs only. Deliver a traceable candidate package, a usable local workspace and an acceptance report.
 
 ## Five decisions
 

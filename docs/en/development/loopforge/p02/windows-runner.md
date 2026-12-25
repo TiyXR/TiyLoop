@@ -1,0 +1,50 @@
+# Port and deploy the native Windows Runner
+
+[P02 plan](README.md) · [Login reuse](codex-login.md) · [Checks](acceptance.md) · [Deployment baseline](../deployment.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/windows-runner.md)
+
+**Deliver** an `agentflow-runner.exe` for the current Windows user session and a compatible Linux platform. The first Windows x64 build advertises only verified Codex capabilities. Preserve existing Linux behavior. Reuse upstream arguments, protocols, task identifiers and events where possible.
+
+## T01 determines feasibility
+
+The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` based on Tencent [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6). Static traversal from `cmd/agentflow-runner` found roughly 293 non-test Go files and 66,000 lines in the internal dependency tree. Platform symbols or missing implementations affected 21 files. Including shell, path and permission assumptions brought the review scope to about 64 files. Compilation and execution determine the actual changes.
+
+1. Pin both commits. Check the [upstream build targets](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63) and [Go dependencies](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod). Follow the [design rules](../../../agents/service-scope.md) to research upstream ports, versions, maintenance, licensing and limits online. Record adoption decisions, minimal changes, removals and retests.
+2. In the existing checkout, build `./cmd/agentflow-runner` for `windows/amd64` and `linux/amd64` with a toolchain matching `go.mod`. Record targets, dependencies, original errors and reproduction commands. Separate compiler blockers, runtime behavior and deferrable features. Record a missing toolchain as `BLOCKED`.
+3. On Windows check startup prerequisites, user identity, CLI discovery, sandbox availability, cancellation and local connectivity. If the baseline fails to build, record the blocker and independent probes. Complete the executable checks in T02. Cross-compilation alone cannot establish Windows behavior.
+4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Pause before T02 if the estimate exceeds 10 person-days. Apply the same rule to revised estimates. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
+
+| Cumulative scope | Estimate | Treatment |
+| --- | --- | --- |
+| Feasibility | 1–2 person-days | Included in the minimum |
+| Single-user Codex minimum | 6–10 person-days | P02 target |
+| Everyday Git development workspace | 15–25 person-days | Assess later |
+| Full multi-CLI and terminal support | 35–60 person-days | Development unapproved |
+
+Estimates assume an engineer experienced in Go and Windows working with AI. Each range includes earlier work. Count each contributor's effort during parallel work.
+
+## Minimal changes
+
+Resolve compile-time dependencies before validating behavior. A `runtime.GOOS` branch still leaves Unix fields in the same file subject to type checking. Prefer `_windows.go` and corresponding build-constrained files. Keep one copy of shared logic.
+
+- Check [process groups and cancellation](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runner/exec.go#L623-L658). The current Windows branch terminates the direct child only. Test grandchildren and normal exit.
+- Check [file change detection](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/workspace_artifacts.go#L103-L112), locking and paths. The baseline implements `artifactChangeTime` only for Linux and macOS. Verify that file changes during execution remain detectable.
+- Keep unsupported features such as the [Unix terminal](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/workspace_terminal.go#L1-L19) on existing platforms. Windows must report unavailability explicitly. Never return success from a placeholder.
+
+| Area | Reuse and changes | Required behavior |
+| --- | --- | --- |
+| Build and distribution | Reuse build scripts and the local manifest. The [download handler](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/runner_binary.go#L93-L115) recognizes Linux and macOS. The first package can carry the EXE directly | Check OS, CPU, commit and digest. If the platform offers downloads, serve only reviewed Windows builds |
+| Machine and dispatch | Reuse the [machine protocol](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/runners.go#L66-L80). Check [driver resolution](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/assets.go#L295-L309), [capability checks](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/runner.go#L125-L134) and [workflow startup](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/run_start.go#L216-L222) together | Assign only supported Codex nodes to a verified personal Windows machine. Reject unverified versions and unknown capabilities. Never report Windows as Linux or claim general native isolation |
+| Processes and files | Isolate platform changes in Go platform files. Prefer the existing [x/sys/windows](https://pkg.go.dev/golang.org/x/sys/windows) and [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects). Evaluate [gofrs/flock](https://pkg.go.dev/github.com/gofrs/flock) for file locking | Verify arguments, exit codes, descendant cleanup, open files, atomic replacement and cross-process exclusion. Check contention and cancellation for the [Runner login lock](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/runner_login_manager.go#L260-L272) |
+| Commands and isolation | Use the [official Codex Windows sandbox](https://developers.openai.com/codex/windows/). Preflight the effective read-only settings and check [existing sandbox argument handling](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/provider_codex.go#L45-L57) | Existing outer isolation drivers relax the inner Codex sandbox. Keep Windows enforcement active. Job Objects govern lifecycle only. Exclude general scripts, terminals and browsers without suitable isolation |
+
+LoopForge uses the [MIT license](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE) with separate terms for third-party components. Check the existing `x/sys v0.50.0` first and consider `gofrs/flock v0.13.2`. Both use BSD-3-Clause. Decide on any new dependency after T01 review. Remove superseded entries, settings and obsolete tests. Retain code still used on other platforms. Serious security gaps follow [individual exception review](../../../agents/service-scope.md). No custom bypasses.
+
+## Installation, operation and rollback
+
+1. **Artifacts.** Review the changes on a [fork task branch](../fork.md). Freeze the Linux platform, Linux control Runner and Windows EXE from one fork commit. Record the parent gitlink and image and file digests. Retain the [GHCR + regctl](../p01/delivery-options.md) development and offline handoff boundary. Verify Windows artifacts separately and preserve the accepted P01 package. Use the official Codex installation on the workstation.
+2. **Connection.** Keep the platform and database in `$HOME/tiyloop/dev`. Use existing SSH local forwarding from Windows loopback `127.0.0.1:18090` to the same port on Kylin. After a readiness check, obtain a personal binding code in Execution machines. The Runner initiates the connection. The binding code connects the machine only. Codex reaches the model through Windows networking. Keep the database and Docker socket private. Treat tunnel loss as an offline machine.
+3. **Workspace.** Start manually in the user session with automatic updates disabled. Separate binaries, Runner state, per-run workspace and login source. Use incremental writes under ignored project paths. Cover spaces and Chinese characters. Never copy projects, mount customer repositories or use the whole Codex home as a task directory.
+4. **Observation.** Check machine version, connectivity, CLI and authentication mode. Through `/runners/*` the Runner registers, sends heartbeats, claims work, starts, renews leases, reports events and completion, and checks control requests. In run history correlate the Run ID, node, Runner task and final status. After disconnection inspect the original task and processes. Hold uncertain attempts to prevent duplicate dispatch.
+5. **Rollback.** Stop dispatch, confirm active work and processes have ended, unbind the machine and stop this Runner. Preserve platform data, personal login and redacted records. For platform changes, check database compatibility and the last verified package under the [deployment plan](../deployment.md). Recheck the model-free Linux workflow.
+
+Consider [Go-Pty](https://github.com/aymanbagabas/go-pty) and [ConPTY](https://learn.microsoft.com/en-us/windows/console/pseudoconsoles) for a later terminal. Browsers, multiple CLIs, Windows Docker, automatic upgrades, VS and Unreal Engine builds remain outside this version.

@@ -2,13 +2,13 @@
 
 [Architecture](README.md) · [Deployment](deployment.md) · [简体中文](../../../zh-CN/development/loopforge/acceptance.md)
 
-**P01 is underway. P02–P10 are `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
+**P01 passed. The P02 plan is approved. P02–P10 remain `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
 
 ## Order and decisions
 
 | Batch | Dependencies | Objective |
 | --- | --- | --- |
-| Environment | P01 → P02 | P01 validates independent local deployment and model-free operation. P02 verifies real Codex access under the intended account |
+| Environment | P01 → P02 | P01 validates independent local deployment and model-free operation. P02 verifies real Codex access through an existing sign-in on a personal Windows Runner |
 | Development | P03 → P04 → P05 after P02 | Require design, active rules, independent review, real checks and basic cancellation |
 | First self-development task | Start P10 once P01–P05 pass | Complete a real, low-risk, reversible TiyLoop change using the current platform |
 | Extended validation | After P10, continue similar tasks while validating P06–P09 in parallel | Verify native Windows CI, complex recovery, full API automation and large repository capacity separately |
@@ -25,13 +25,13 @@ Follow the [eight P01 tasks](p01/README.md) to fork publicly, pin the submodule,
 
 **Evidence** includes commits, images, delivery manifest, environment and legacy disposition, offline controls, workspace steps, real sandbox and run IDs, approval, artifact digests, restart comparisons and independent rerun.
 
-### P02　Real Codex login and call
+### P02　Personal Windows Runner and real Codex
 
-Select account login on a supported connected machine. Choose the machine and model in the workspace. Run a real task reading fictional input with a checkable answer. Use an unconfigured test environment for the negative case. Preserve the operator's personal login.
+Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.md) and [local login reuse](p02/codex-login.md). Compile in T01. If the minimum estimate exceeds 10 person-days in total, pause for the user's decision.
 
-**Pass when** the actual model, machine and account alias match the selection, the call is verifiable and the answer is correct. Unavailable accounts fail explicitly without switching identity, model or auth mode. A login page alone is insufficient. Mark an inaccessible Windows-only login `BLOCKED`.
+**Pass when** the same candidate passes [P02-01 through P02-18](p02/acceptance.md). Manually select a Windows personal machine and model in the workbench. Read a file and answer through an existing ChatGPT sign-in. Verify actual attribution and failures. Require no silent fallback, preserved personal login and passing Linux regression.
 
-**Evidence** includes workspace steps, run ID, CLI and model versions, redacted alias, expected and observed answers and failure status.
+**Evidence** includes both commits, artifact identifiers, actual machine, CLI version, account and workspace aliases, model, Run and session IDs, read and usage records, expected and actual answers, controlled failures and independent review.
 
 ### P03　Five roles and prerequisites for development
 

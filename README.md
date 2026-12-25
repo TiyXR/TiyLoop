@@ -4,7 +4,7 @@
 
 TiyLoop is a self-hosted AI software delivery platform for small and midsize teams. Follow a customer report or a planned feature through development, independent review, real builds and release approval to the version actually running at each site.
 
-**P01 is underway.** The [team fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) is pinned at `integrations/loopforge`. Use the [delivery tools](tools/delivery/README.md) to fetch a candidate and export an offline package. [P01 acceptance](docs/en/development/loopforge/p01/acceptance.md) covers installation and independent operation. P01 keeps the upstream interface.
+**P01 passed. P02 is planned and has not started.** The [team fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) is pinned at `integrations/loopforge`. Use the [delivery tools](tools/delivery/README.md) to fetch a candidate and export an offline package. [P01 acceptance](docs/en/development/loopforge/p01/acceptance.md) covers installation and independent operation. Acceptance used the upstream interface.
 
 **GitHub is for TiyLoop development only.** Deliver a versioned offline package. Local teams install, operate, update and roll back the platform and manage products without GitHub or GHCR. Model connectivity is a separate choice.
 
@@ -17,6 +17,7 @@ TiyLoop is a self-hosted AI software delivery platform for small and midsize tea
 | [Fork and interface](docs/en/development/loopforge/fork.md) | How will the parent pin a revision and take upstream fixes? |
 | [Deployment](docs/en/development/loopforge/deployment.md) | Where will the platform, Codex and native Windows builds run? |
 | [P01 implementation plan](docs/en/development/loopforge/p01/README.md) · [17 checks](docs/en/development/loopforge/p01/acceptance.md) | How do we turn our fork into a working local deployment and prove independence from GitHub? |
+| [P02 technical plan](docs/en/development/loopforge/p02/README.md) · [18 checks](docs/en/development/loopforge/p02/acceptance.md) | How will a native Windows Runner reuse a local Codex sign-in? |
 | [P01–P10](docs/en/development/loopforge/acceptance.md) | What must pass before using this platform to develop TiyLoop? |
 
 [All design documents](docs/en/README.md) · [Contributor rules](AGENTS.md)

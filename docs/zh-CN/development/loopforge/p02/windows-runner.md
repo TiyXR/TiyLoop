@@ -1,0 +1,50 @@
+# Windows 原生 Runner 移植与部署
+
+[P02 计划](README.md) · [登录复用](codex-login.md) · [验收](acceptance.md) · [部署基线](../deployment.md) · [English](../../../../en/development/loopforge/p02/windows-runner.md)
+
+**交付目标**为可在当前 Windows 用户会话中运行的 `agentflow-runner.exe` 和与它兼容的 Linux 平台。Windows x64 首版只声明已验证的 Codex 能力。保留 Linux 现有路径，命令行参数、网络协议、任务标识和事件尽量沿用上游。
+
+## T01 先回答能否移植
+
+调研基线为腾讯 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 对应的团队 Fork `db16a44aef68706d9d7555306a5f1e723ecbcdca`。从 `cmd/agentflow-runner` 静态追踪项目内部依赖约 293 个非测试 Go 文件，约 6.6 万行。21 个文件命中平台相关符号或缺少 Windows 实现，扩大到 Shell、路径和权限后约 64 个文件需要检查。此为排查范围，实际差异以编译和运行结果为准。
+
+1. 锁定双仓提交，复查[上游构建目标](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63)和 [Go 依赖](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod)。按[设计规则](../../../agents/service-scope.md)联网核对上游是否已有移植、相关库版本、维护、许可及限制。记录采用或放弃的依据、最小修改位置、替换清单和复测项。
+2. 在现有检出内用匹配 `go.mod` 的工具链分别构建 `./cmd/agentflow-runner` 的 `windows/amd64` 和 `linux/amd64`。保留目标、依赖、原始错误及复现命令。根据编译器输出区分编译阻塞、运行语义差异和可延后能力。缺工具链记 `BLOCKED`。
+3. 在真实 Windows 上检查二进制启动条件、用户身份、CLI 发现、沙箱可用性、取消与本地连接。首轮未生成可执行文件时，记录阻断和独立探测结果，T02 补验。不得将跨编译成功当成 Windows 实测。
+4. 估算可行性、实现、集成、验收和修复的累计人日，列假设与风险。预计超过 10 人日时在 T02 前暂停，执行中上调超限时同样暂停。先提交减项、等待上游或 Linux 另行登录等选择，未经决定不改路线。
+
+| 累计范围 | 讨论估算 | 处理 |
+| --- | --- | --- |
+| 可行性验证 | 1–2 人日 | 包含在最小版内 |
+| 单用户 Codex 最小版 | 6–10 人日 | P02 目标 |
+| 日常 Git 开发工作区 | 15–25 人日 | 后续另评 |
+| 多 CLI、终端等完整支持 | 35–60 人日 | 未批准开发 |
+
+估算按一名熟悉 Go 和 Windows 的工程师配合 AI 计算，区间不相加。多人并行时累计各自投入。
+
+## 最小修改范围
+
+按依赖顺序先处理编译边界，再验证行为。仅用 `runtime.GOOS` 分支仍会让编译器检查同文件的 Unix 字段。优先将平台实现放入 `_windows.go` 和对应的受约束文件，共用逻辑只保留一份。
+
+- 检查 [进程组和取消](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runner/exec.go#L623-L658)。当前 Windows 分支只结束直接子进程。验收必须覆盖孙进程和正常退出。
+- 检查[文件变化判定](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/workspace_artifacts.go#L103-L112)、锁及路径语义。基线只有 Linux 与 macOS 的 `artifactChangeTime` 实现。验证执行期间文件变更仍能被识别。
+- 将[依赖 Unix 的终端](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/workspace_terminal.go#L1-L19)等首版不支持的功能留在现有平台。Windows 要明确报告不可用，禁止空实现返回成功。
+
+| 位置 | 复用与差异 | 通过边界 |
+| --- | --- | --- |
+| 构建与分发 | 复用现有构建脚本和本地交付清单。[下载接口](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/runner_binary.go#L93-L115)当前仅识别 Linux、macOS。首版可直接随包交付 EXE | 校验平台、CPU、提交和摘要。若提供平台下载，只分发审核过的 Windows 制品 |
+| 机器与调度 | 复用[机器协议](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/runners.go#L66-L80)。同步检查[驱动解析](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/assets.go#L295-L309)、[能力判断](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/runner.go#L125-L134)及[工作流启动](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/run_start.go#L216-L222) | 仅向通过探测的 Windows 个人机器派发受支持的 Codex 节点。旧版本或能力未知时拒绝。禁止将 Windows 伪报为 Linux 或通用原生沙箱 |
+| 进程与文件 | 平台差异放在 Go 平台文件中。优先复用已有 [x/sys/windows](https://pkg.go.dev/golang.org/x/sys/windows) 与 [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)。文件锁评估 [gofrs/flock](https://pkg.go.dev/github.com/gofrs/flock) | 验证参数、退出码、进程树回收、文件占用、原子替换与跨进程互斥。核实 [Runner 登录锁](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/runner_login_manager.go#L260-L272) 的冲突与取消语义 |
+| 命令与隔离 | 使用 [Codex 官方 Windows 沙箱](https://developers.openai.com/codex/windows/)。把实际生效的只读配置列入预检。核对[原有沙箱参数处理](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/provider_codex.go#L45-L57) | 现有外层隔离驱动会放宽内部 Codex 沙箱。Windows 路径禁止照搬。Job Objects 只处理生命周期。通用脚本、终端和浏览器未获隔离能力时不可派发 |
+
+LoopForge 的[主许可为 MIT](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE)，第三方项按各自许可。优先检查已依赖的 `x/sys v0.50.0`，备选 `gofrs/flock v0.13.2`，两者均为 BSD-3-Clause。T01 复核后再决定是否引入依赖。替换时清理失效的旧入口、配置与测试，保留其他平台仍使用的实现。严重安全缺口走[逐项例外审批](../../../agents/service-scope.md)，不得自行开发放行机制。
+
+## 安装、运行与回退
+
+1. **制品。** 在 [Fork 任务分支](../fork.md)完成必要变更并独立评审。冻结同一 Fork 提交的 Linux 平台、Linux 对照 Runner、Windows EXE，记录主仓 gitlink、镜像与文件摘要。沿用 [GHCR + regctl](../p01/delivery-options.md) 的研发制品和离线交付边界，Windows 制品需单独核验，禁止改写已验收 P01 包。现场使用本机已安装的官方 Codex。
+2. **连接。** 复用 `$HOME/tiyloop/dev` 的平台与数据库。通过现有 SSH 本地转发将 Windows 回环 `127.0.0.1:18090` 连接到麒麟同端口。验证就绪后，个人用户在执行机器页获取绑定码，Runner 主动连接平台。绑定码只用于绑定机器，Codex 通过 Windows 自身网络访问模型。不得开放数据库或 Docker 套接字。临时隧道断开按机器离线处理。
+3. **工作区。** 首轮在用户会话中手动启动，关闭自动升级。程序、Runner 状态、每轮任务目录、登录来源分开管理。复用项目内受忽略的增量目录，覆盖空格和中文路径。不得复制工程、挂载客户仓库或把整个 Codex 用户目录当任务目录。
+4. **观察。** 机器页检查版本、在线状态、CLI 和认证方式。Runner 通过 `/runners/*` 注册、心跳、领取任务、开始、续租、回传事件及完成，读取控制请求。运行页按 Run ID 对照节点、Runner 任务和终态。失联先查原任务与进程，状态不明时禁止重复派发。
+5. **回退。** 停止新派发，确认在途任务和进程结束，解除该机器绑定，停止本次 Runner，保留平台数据、个人登录与脱敏记录。平台变动按[部署方案](../deployment.md)核验数据库兼容性及上一已验包。复查 Linux 无模型流程。
+
+交互终端可后续评估 [Go-Pty](https://github.com/aymanbagabas/go-pty) 与 [ConPTY](https://learn.microsoft.com/en-us/windows/console/pseudoconsoles)。浏览器、多 CLI、Windows Docker、自动升级、VS 与 Unreal Engine 构建均不纳入首版。

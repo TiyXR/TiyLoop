@@ -2,7 +2,9 @@
 
 [Task plan](README.md) · [Deployment steps](../deployment.md) · [Overall acceptance](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p01/acceptance.md)
 
-**P01 is underway.** P01 requires evidence for every check on the same candidate and a successful independent review before `PASS`. The table specifies expected behavior. Keep actual results and evidence with the candidate in the local verification report.
+**P01 passed all 17 checks and independent review.** Results cover the operator-assisted offline installation on Kylin and model-free runs at parent `b4135da` and fork `db16a44`. Later commit `c24ecec` updates instructions only.
+
+P01 requires evidence for every check on the same candidate and a successful independent review before `PASS`. The table specifies expected behavior. Keep actual results and evidence with the candidate in the local verification report.
 
 ## Execution
 

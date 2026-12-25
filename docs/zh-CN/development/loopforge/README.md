@@ -2,13 +2,14 @@
 
 [TiyLoop](../../../../README.zh-CN.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/README.md)
 
-**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 正在执行。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
+**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 已通过。P02 将在保留麒麟 Linux 平台和 Linux 执行能力的基础上接入 Windows 个人执行机。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
 
 | 要做的决定 | 阅读入口 |
 | --- | --- |
 | 两个仓库如何协作、如何定制界面和选择性更新 | [Fork、主仓库引用与界面](fork.md) |
 | 如何在麒麟和 Windows 上验证实际运行环境 | [部署方案](deployment.md) |
 | 如何交付第一个离线包、分配任务和判定通过 | [P01 计划](p01/README.md) · [17 项验收](p01/acceptance.md) |
+| 如何适配 Windows 执行机并复用 Codex 登录 | [P02 方案](p02/README.md) · [移植](p02/windows-runner.md) · [登录](p02/codex-login.md) · [18 项验收](p02/acceptance.md) |
 | 如何判断可以用它开发 TiyLoop | [P01–P10 验证计划和验收标准](acceptance.md) |
 
 ## 产品范围
@@ -26,7 +27,7 @@ flowchart TD
     UI --> L[LoopForge 流程与审批]
     B -->|需求与目标修订| L
     L -->|运行状态与产物引用| B
-    L --> A[角色与 Codex 执行环境]
+    L --> A[角色与 Codex 执行环境 · Windows / Linux]
     A --> G[本地 Git 工作分支与评审]
     G --> CI[本地 CI]
     CI --> W[Windows 原生编译与测试]
@@ -63,7 +64,7 @@ flowchart TD
 
 - 以 [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 为首个对照版本。复用其角色、流程、运行管理和审批能力。借鉴 [Symphony 的任务隔离和仓库工作流](https://github.com/openai/symphony/blob/v0.0.3/elixir/README.md)，本轮不并行部署 Symphony、Temporal 或另一套派发队列。
 - 身份、凭据、访问控制、进程隔离、网络和提权交给基础设施。缺能力时先调整需求、配置或现有组件。仅当确实严重且仍无法解决时，按[安全例外流程](../../agents/service-scope.md)逐个问题独立审核，管理员批准后才能开发。放行前须复测、独立评审并由管理员逐项批准具体候选。
-- 新基线不带入旧调度器、消息库、Runner、Codex 执行器、独立证据服务或试验脚本。按需要从旧验收场景提取仍有效的业务行为，每种操作只保留一条生效路径。P01 实施时在唯一的 `$HOME/tiyloop/dev` 退役旧开发环境，保留可复用的 Rootless Docker，不迁移旧数据。本地 Git 归档仍留作参考。
+- 新基线不带入旧调度器、消息库、Runner、Codex 执行器、独立证据服务或试验脚本。按需要从旧验收场景提取仍有效的业务行为，每种操作只保留一条生效路径。P01 已在唯一的 `$HOME/tiyloop/dev` 退役旧开发环境，保留 Rootless Docker，未迁移旧数据。本地 Git 归档仍留作参考。
 - P01–P05 通过后直接用 P10 验证一项小型自身开发任务。P10 通过后可继续同类工作，并行验证 P06–P09。十项全部通过后再决定全面采用和客户投放。
 - 关键场景未通过时记录具体缺口，先核对上游修复、配置和现有 CI。确需改变路线时再评估其他产品。保留旧方案供对照，不自动恢复 1B.4 开发。
 

@@ -14,6 +14,13 @@
 - [P01-01 至 P01-17 验收条件与证据](development/loopforge/p01/acceptance.md)
 - [GHCR + regctl 增量下载、离线制包与选型依据](development/loopforge/p01/delivery-options.md)
 
+## P02 · Windows 原生 Runner 与 Codex
+
+- [五项决定、技术方案与十个任务](development/loopforge/p02/README.md)
+- [可行性、投入上限、移植和部署](development/loopforge/p02/windows-runner.md)
+- [本机账号登录、模型发现与真实调用](development/loopforge/p02/codex-login.md)
+- [P02-01 至 P02-18 验收条件与证据](development/loopforge/p02/acceptance.md)
+
 ## 验证与开发
 
 - [麒麟 Linux、Rootless Docker、Codex 与 Windows CI 部署](development/loopforge/deployment.md)
