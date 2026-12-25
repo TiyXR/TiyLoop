@@ -36,3 +36,21 @@
 2. 在唯一麒麟开发栈核对平台就绪、镜像与数据库兼容性。Windows A 在机主会话中经 `127.0.0.1:18090` 连接平台。先验证无模型节点、工作区和拒绝路径，再开展最小探测和完整五角色流程。无有效路由时不得改由 Linux 代跑。
 3. 先订阅现有事件再对账，按任务及尝试过滤，终态以平台记录和真实命令结果为准。复用[等待规则](../../../agents/service-scope.md)，断线后查原标识。超时且结果不明时不重派。
 4. 异常时停派、核实在途任务、回收测试资源并保存脱敏记录。需要回退时先核实数据库兼容性，按既有流程恢复匹配的已验平台、Runner 与 Gate。保留原绑定与登录，复查 P01 无模型流程和 P02 只读样例。记录实际恢复范围。
+
+## T08 接入步骤与限制
+
+1. **机主准备。** 在私有项目登记仓库并保存它的 ID，选定项目原生沙箱、Windows 机器和本机模型。五角色要求 `0.13.11` 和 `windows_codex_loop_v2`。旧机器只作单节点只读兼容。P02 角色升级时在工作台补填 `windowsMaterialPath`，任务书包含同一路径。把本次文件置于 Runner 工作区根的 `materials/` 内，保存并重新预检材料摘要。生产配置没有默认库存文件。
+2. **原位工作区。** 机主在工作区根放置不入库的 `windows-checkout.json`。字段为 `projectId`、`repository`、`root`、`taskBranch`、`baselineSha`、`service`、`allowedFiles`、`pythonBinary`、`testEntry`、`configuration`。仓库根与解释器为本机绝对路径。服务、已跟踪的现有可写文件及只读测试入口均相对仓库根。任务分支以 `codex/` 开头，工作区和子模块须干净。各节点前后另核对本机配置、测试入口和解释器摘要，平台只显示命令别名。当前 CLI 会把带方括号的文件名当作模式，使用普通文件名。
+3. **生成配置。** 将仅含 `projectId`、`runnerId`、`sandboxProfileId`、`prefix`、`workflowId`、`name`、`brief` 的本地 JSON 交给[模板组装器](../../../../../contracts/loopforge/roles/assemble.py)的标准输入。为每组新角色指定唯一前缀。简报只含 `requirementId`、`revision`、`repository`、`taskBranch`、`baselineSha`、`service`、`goal`、`acceptanceIds`、`allowedFiles`、`dependencies`、`removeDependencies` 和可选的 `configuration`。范围及依赖空集写成空数组。使用 [Python JSON 标准库](https://docs.python.org/3.14/library/json.html)组装，自动绑定规则原文、版本和摘要。工具仅向标准输出写入 UTF-8 JSON，不连接平台。
+4. **保存与启动。** 用[原生 API](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md)将输出的 `rules`、`agents` 成员逐条及 `workflow` 对象依次提交到 `PUT /api/rules`、`PUT /api/agents`、`PUT /api/workflows`。回读核对后在[原生流程](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md)发布。在工作台运行页核对机主、五角色及版本、服务、任务分支和基线。确认只使用此次预检。流程按需求、设计、可选开发、评审、测试串行执行。评审退回时不会自动启动测试。
+5. **实际测试。** 宿主在独立 MXC 权限下执行 `python -I -S -B`，其后三个参数依次为机主指定的测试入口、单个配置原文（可为空串）、临时输出目录。标准输出为 UTF-8 JSON，`cases` 数组逐项给出 `acceptanceId`、`expected`、`actual`、`status` 四个字符串。报告必须匹配原始输出、命令标识、进程退出值、候选和配置。测试进程、模型和 Gate 的结论分别核对。
+6. **退回与回收。** 在失败运行详情选择节点并填写反例。明确的 `rework` 将开发退回设计，评审或测试退回开发，跳过编码时退设计。只有无候选时才允许原地退设计。普通执行失败可重做本节点。只重开目标和后继，新尝试使用新会话。已写业务文件留给机主核对，绝不自动还原。失败任务沿用平台空闲期限（默认一小时）。清理已开始、进程退出缺证、节点间中断而无明确失败节点、已有提交须重选设计时，先核实现状再重新预检。
+
+## T08 本地集成记录
+
+2026-12-26，Fork [`29fd7f63`](https://github.com/TiyXR/LoopForge/commit/29fd7f6378095ebbf074b61bd8ebdc2d5ce082dd)。本机检查使用合成材料。真实五角色派发、现场回归和最终验收另记。
+
+- **流程。** 6 项模板测试通过。用实际组装结果经 HTTP 和 SQLite 保存、发布和执行，Runner 为模拟。编码、配置和直接复用通过，缺检索记录、旧候选和非零测试分别阻塞。另有 5 种退回路径通过。错误角色契约的 117 个变体在保存及预检均被拒绝。
+- **修复。** 复核后修复旧绑定覆盖、重做误收旧候选、后台提前清理、退出记录缺失、收尾取消、[计划事件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L433-L453)兼容及界面保存与刷新问题。首次调整取消监听漏记事件，已修复并重验进程树退出。Windows 复用控制推送与租约续期，提交前核对任务，移除每秒附加查询。
+- **回归。** 88 项 Windows 定向测试通过，机主发现单独通过。通用领域 189 项、存储层 464 项、Go 工作台 160 项、Node 定向 36 项通过。54 项专项存储测试因缺少隔离 MySQL 等条件跳过。早期工作台扩展回归 156/157，画布位置用例在改动前版本 `49a03529` 同样失败。Windows 和 Linux 构建、Gate、静态检查通过。首次构建嵌入主仓修订，已弃用，改为指定子模块 Git 元数据，5 个二进制均核实干净的 Fork 提交。
+- **记录。** 本机 `artifacts/verification/p03/` 下的 `T08-api/`、`T08-runtime/`、`T08-build/29fd7f6378/`。本地集成及修复约 39 等效人时，累计 105，现场交付、真实验证与最终复核尚估 32–50，合计 137–155。较 A 批预测增加在真实 Git 范围、进程证据、受控返工和工作台迁移。

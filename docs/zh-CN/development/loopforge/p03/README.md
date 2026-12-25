@@ -2,7 +2,7 @@
 
 [架构](../README.md) · [Windows Runner](windows-runner.md) · [角色协作](roles.md) · [设计与规则检查](design-gate.md) · [24 项验收](acceptance.md) · [English](../../../../en/development/loopforge/p03/README.md)
 
-**[A 批探测](feasibility.md)、[角色交接](roles.md)和[设计与审批分项验证](design-gate.md)已完成，下一步为 T08 集成。P03-01 通过，其余 23 项在最终候选上均为 `NOT_RUN`。** P03 要用同一项小需求证明一件事。设计有效时，五个角色能从需求走到独立评审和测试。设计失效时，即便有人手动推进流程，也不会启动开发进程。
+**[A 批探测](feasibility.md)、[角色交接](roles.md)和[设计与审批分项验证](design-gate.md)已完成，[T08 本地集成](windows-runner.md)已完成，现场验证待执行。P03-01 通过，其余 23 项在最终候选上均为 `NOT_RUN`。** P03 要用同一项小需求证明一件事。设计有效时，五个角色能从需求走到独立评审和测试。设计失效时，即便有人手动推进流程，也不会启动开发进程。
 
 ## 已确认的五项决定
 

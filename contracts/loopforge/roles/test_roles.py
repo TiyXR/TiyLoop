@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import unittest
 
+from assemble import assemble
+
 
 HERE = Path(__file__).parent
 SOURCE = "b241670721d1fba6b93ef5eabba56883e27e344f"
@@ -35,6 +37,36 @@ class RoleContracts(unittest.TestCase):
     def setUp(self):
         self.registry = read_template("registry.json")
         self.fields = read_template("output-properties.json")
+
+    def test_native_workflow_bindings(self):
+        request = dict(projectId="project", runnerId="machine", sandboxProfileId="native",
+                       prefix="fixture", workflowId="check", name="Review", brief={"goal": "中文"})
+        data = assemble(**request)
+        rule, = data["rules"]
+        self.assertEqual(rule["projectId"], "project")
+        self.assertEqual(rule["id"], "fixture-tiyloop-common")
+        workflow = data["workflow"]
+        self.assertEqual((workflow["status"], workflow["sandboxProfileId"]), ("draft", "native"))
+        nodes = {n["agentId"]: n for n in workflow["nodes"]}
+        self.assertEqual(len(nodes), 5)
+        prompt = json.loads(nodes["fixture-requirements"]["nodePrompt"])
+        self.assertEqual(prompt, dict(goal="中文", ruleId=rule["id"], ruleVersion=SOURCE, ruleSha256=RULE_V1_SHA256))
+        for agent in data["agents"]:
+            node = nodes[agent["id"]]
+            self.assertEqual(agent["rules"], [rule["id"]])
+            self.assertEqual((node["executionRunnerId"], agent["executionRunnerId"]), ("machine", "machine"))
+            schema = json.loads(agent["windowsOutputSchema"])
+            key = agent["id"].removeprefix("fixture-")
+            self.assertEqual(schema["properties"], self.fields["common"] | self.fields[key])
+            self.assertCountEqual(schema["required"], schema["properties"])
+            self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(nodes["fixture-design"]["defaultTarget"], "step-review")
+        self.assertEqual(nodes["fixture-review"]["joinRule"], "none_failed_min_one_success")
+        self.assertEqual([e["condition"] for e in workflow["edges"] if "condition" in e],
+                         [dict(type="artifact", artifact="design", pointer="/decision", equals="implement")])
+        self.assertEqual(len(workflow["edges"]), 5)
+        with self.assertRaises(ValueError):
+            assemble(**(request | {"brief": {"ruleSha256": "old"}}))
 
     def test_private_roles_and_single_artifact(self):
         self.assertEqual(set(self.registry), {"rules", "agents"})
