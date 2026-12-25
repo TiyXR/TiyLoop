@@ -27,7 +27,7 @@
 
 ### P02　Windows 个人执行机与真实 Codex
 
-按 [P02 十个任务](p02/README.md)推进[原生移植](p02/windows-runner.md)和[本机登录复用](p02/codex-login.md)。T01 先编译验证，T04 结束重估，最小版预计累计超过 11 人日时暂停并交用户决定。
+按 [P02 十个任务](p02/README.md)推进[原生移植](p02/windows-runner.md)和[本机登录复用](p02/codex-login.md)。T01 先编译验证，T04 结束重估，最小版预计累计超过 12 人日时暂停并交用户决定。
 
 **通过条件**　同一候选通过 [P02-01 至 P02-18](p02/acceptance.md)。从工作台手动选择 Windows 个人机器和模型，以已有 ChatGPT 登录完成真实文件读取与回答，核对实际归属和异常处理。无静默回退，原登录保持可用，Linux 回归通过。
 

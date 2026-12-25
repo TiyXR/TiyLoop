@@ -8,9 +8,32 @@
 
 The Linux Runner built on Tencent v0.4.6. The Windows build failed on file locks, links and metadata. Reuse [Jian-debug’s Windows changes](https://github.com/Jian-debug/LoopForge/commit/b18ce22e06fb9378ab7750258f3da02d23e97f58), which [integrate three community proposals](https://github.com/Jian-debug/LoopForge/commit/ccdcfcc1081c57666f465ba3115ebf7bfa7010fb) and [incorporate Tencent v0.4.6](https://github.com/Jian-debug/LoopForge/commit/d0fb99949e408bc2c497d6c94864ac0aaf0176e1). Retain the team fork, [license](https://github.com/Jian-debug/LoopForge/blob/b18ce22e06fb9378ab7750258f3da02d23e97f58/LICENSE) and attribution.
 
-- A Go 1.26.12 overlay of the same 50 paths compiled both amd64 targets. Startup, binding, sign-in, permissions and regression checks remain pending. Port only the necessary process, file, lock, Gate and login persistence changes with their tests. Preserve the existing task event protocol. Exclude Codeup, generic direct execution, extra shell entry points, installers and community workflows.
+- A Go 1.26.12 overlay of the same 50 paths compiled both amd64 targets. Port only the necessary process, file, lock, Gate and login persistence changes with their tests. Preserve the existing task event protocol. Exclude Codeup, generic direct execution, extra shell entry points, installers and community workflows.
 - The built-in MXC read-only profile could read two synthetic markers outside the workspace. A [named permission profile](https://learn.chatgpt.com/docs/permissions) with just minimal system and task directory reads allowed the fixture read and denied both marker reads and writes. Repeat this in the Runner and prevent fallback.
 - The design estimate of 85 hours includes one fix, retest and re-review cycle. Development paused at the original 10 person-day limit. The user approved this approach and **11 person-days (88 hours)** in total. Re-estimate at the end of T04. Keep all 18 checks and the existing real-call authorization boundary.
+
+## T02–T03 integration results
+
+- T02 built the Windows x64 and Linux amd64 Runner and Gate binaries and the Linux platform from one fork commit. A standard Windows user could not create symbolic links. The Codex path without external assets uses a generated configuration directory. The skipped symbolic link case still needs follow-up.
+- T03 reused personal machine registration, heartbeats, leases and run records. A real Windows machine bound to the Kylin workbench, stopped, timed out and reconnected with the same ID. Detection alone leaves Codex unavailable and the generic native sandbox unadvertised. Direct terminal and Codex requests, increased concurrency and forced activation were all rejected. The positive dispatch case reached claim only in a synthetic test. Actual execution remains unverified.
+- The development environment mounted the incremental platform binary read-only over the original P01 image. Recreating the container required fresh checks of executable labels in the local VFS layer. On similar Kylin installations, confirm the queue is empty and the database is compatible. Create the container using [Compose `--no-start`](https://docs.docker.com/reference/cli/docker/compose/up/). Use the site's approval process to verify the source and digest of each required program, health probe and dependency before startup. Keep health checks and host policy intact. If old probes are waiting, confirm they have exited before recovering the same container.
+- These are interim results. Repeat the checks on the same delivery candidate after T06 freezes both repositories. Keep site evidence local.
+
+## T04 model-free checks and effort review
+
+The native Codex 0.179.0 CLI used a named MXC permission profile on Windows. With an empty sign-in environment it read a file with Chinese characters and spaces in its path. Access to outside markers and the temporary HOME was denied, as were writes. The material digest stayed unchanged. An invalid permission profile stopped execution. A machine without MXC components remains untested. An ephemeral App Server thread loaded only the built-in Gate, which rejected invalid and duplicate submissions. Controlled cancellation through the local test platform removed the process tree and temporary HOME. A zero exit from the Windows probe still ended the task with unverified login. Real inference and cross-machine checks on the final package remain pending.
+
+| Scope | Equivalent hours |
+| --- | ---: |
+| T01–T04 design, build, platform integration and runtime verification | 9 + 5 + 11 + 14 = 39 |
+| T05 local sign-in, verified model catalog, execution wiring, Gate and same-session evidence | 14 |
+| T06–T10 freeze, real call, negative cases, Linux regression, independent review and report | 9 + 4 + 13 + 5 + 2 = 33 |
+| One future fix, retest and re-review cycle | 8 |
+| **Total estimate** | **94** |
+
+The T04 forecast exceeded the previous 88-hour limit. Development paused before T05. The user approved continuing with a **12 person-day (96 hour)** cumulative limit and all 18 checks. Pause again if the estimate exceeds this limit. Estimates reflect engineering effort and exclude approval and job queue delays.
+
+T05 must check official records for the same session before removing the temporary HOME. The [Codex completion event](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/exec_events.rs#L41-L53) carries usage. The [LoopForge adapter](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/runtime/protocol.go#L249-L256) can fill a missing field with the requested model. Detect [model reroutes](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L675-L689). Mark missing independent evidence of the actual model as BLOCKED. A fallback is a FAIL and stops dispatch.
 
 ## T01 determines feasibility
 
@@ -19,12 +42,12 @@ The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` base
 1. Pin both commits. Check the [upstream build targets](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63) and [Go dependencies](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod). Follow the [design rules](../../../agents/service-scope.md) to research upstream ports, versions, maintenance, licensing and limits online. Record adoption decisions, minimal changes, removals and retests.
 2. In the existing checkout, build `./cmd/agentflow-runner` for `windows/amd64` and `linux/amd64` with a toolchain matching `go.mod`. Record targets, dependencies, original errors and reproduction commands. Separate compiler blockers, runtime behavior and deferrable features. Record a missing toolchain as `BLOCKED`.
 3. On Windows check startup prerequisites, user identity, CLI discovery, sandbox availability, cancellation and local connectivity. If the baseline fails to build, record the blocker and independent probes. Complete the executable checks in T02. Cross-compilation alone cannot establish Windows behavior.
-4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Re-estimate at the end of T04 and pause whenever the total estimate exceeds 11 person-days. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
+4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Re-estimate at the end of T04 and pause whenever the total estimate exceeds 12 person-days. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
 
 | Cumulative scope | Estimate | Treatment |
 | --- | --- | --- |
 | Feasibility | 1–2 person-days | Included in the minimum |
-| Single-user Codex minimum | 6–10 person-days | Initial estimate, superseded by the T01 decision |
+| Single-user Codex minimum | 6–10 person-days | Initial estimate, superseded by the T04 decision |
 | Everyday Git development workspace | 15–25 person-days | Assess later |
 | Full multi-CLI and terminal support | 35–60 person-days | Development unapproved |
 
