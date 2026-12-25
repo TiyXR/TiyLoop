@@ -8,6 +8,12 @@
 - [LoopForge 架构调整与职责划分](development/loopforge/README.md)
 - [Fork 开发分支、子模块、界面与上游同步](development/loopforge/fork.md)
 
+## P01 · 从公开 Fork 到本地部署
+
+- [五项决定、八个任务与执行顺序](development/loopforge/p01/README.md)
+- [P01-01 至 P01-17 验收条件与证据](development/loopforge/p01/acceptance.md)
+- [增量下载与指定版本离线制包工具调研](development/loopforge/p01/delivery-options.md)
+
 ## 验证与开发
 
 - [麒麟 Linux、Rootless Docker、Codex 与 Windows CI 部署](development/loopforge/deployment.md)

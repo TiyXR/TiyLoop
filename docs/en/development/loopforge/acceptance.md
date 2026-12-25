@@ -8,7 +8,7 @@
 
 | Batch | Dependencies | Objective |
 | --- | --- | --- |
-| Environment | P01 → P02 | Run the fork on the actual host and call Codex with the intended account |
+| Environment | P01 → P02 | P01 validates independent local deployment and model-free operation. P02 verifies real Codex access under the intended account |
 | Development | P03 → P04 → P05 after P02 | Require design, active rules, independent review, real checks and basic cancellation |
 | First self-development task | Start P10 once P01–P05 pass | Complete a real, low-risk, reversible TiyLoop change using the current platform |
 | Extended validation | After P10, continue similar tasks while validating P06–P09 in parallel | Verify native Windows CI, complex recovery, full API automation and large repository capacity separately |
@@ -19,11 +19,11 @@ Mark each case `NOT_RUN`, `PASS` for complete evidence, `FAIL` for an observed m
 
 ### P01　Kylin Linux and Rootless Docker
 
-Record the [deployment baseline](deployment.md) and start the fork with its own database. Sign in over the tunnel. Run the model-free script and human approval example. Approve it, stop and restart.
+Follow the [eight P01 tasks](p01/README.md) to fork publicly, pin the submodule, build on the development side and deliver the offline package. Replace the old development stack in `$HOME/tiyloop/dev` and follow the [deployment plan](deployment.md) for local installation, model-free scripts, approval, restart and rerun.
 
-**Pass when** the parent pointer, fork commit and image agree. The platform is ready, migration succeeds and a sandbox creates an artifact. The gate waits for approval. After restart the administrator can sign in and retrieve the original project, settings, run and artifacts. Existing resources are unchanged.
+**Pass when** [P01-01 through P01-17](p01/acceptance.md) all pass independent review on the same candidate. P01-14 checks legacy retirement and preservation of other resources. P01-16 and P01-17 establish independence from GitHub and GHCR for installation and operation respectively.
 
-**Evidence** includes versions, images, Rootless status, services, ports, health response, initial setup steps and elapsed time, plus before-and-after comparisons of project, nonsecret settings, run and artifacts.
+**Evidence** includes commits, images, delivery manifest, environment and legacy disposition, offline controls, workspace steps, real sandbox and run IDs, approval, artifact digests, restart comparisons and independent rerun.
 
 ### P02　Real Codex login and call
 
@@ -114,7 +114,7 @@ After P01–P05 pass, select a small, independently verifiable change such as hi
 
 ## Records and decision
 
-For each attempt record case, time, operator, environment and revisions, real and simulated scope, expected and observed results, status, redacted evidence location, issue and retest references. Developers cannot approve their own changes. P10 qualifies self-development only within its tested scope. Recommend wider adoption and disclose limitations once all ten cases pass on the same candidate or a retested compatible combination. For gaps list the minimal retest scope and retain the earlier environment.
+For each attempt record case, time, operator, environment and revisions, real and simulated scope, expected and observed results, status, redacted evidence location, issue and retest references. Developers cannot approve their own changes. P10 qualifies self-development only within its tested scope. Recommend wider adoption and disclose limitations once all ten cases pass on the same candidate or a retested compatible combination. List the minimal retest scope for each gap. P01 retirement applies only to the identified legacy TiyLoop development stack.
 
 ---
 

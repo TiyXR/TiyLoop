@@ -4,6 +4,19 @@
 
 **TiyLoop helps small and midsize software teams trace a customer report to the version actually running.** One workspace handles support and planned development. Team staff usually operate customer sites using existing remote access, diagnostics and deployment channels. Customer machines need no model account.
 
+## GitHub scope and local independence
+
+**Use GitHub only to develop TiyLoop itself.** This covers the parent repository, the team's LoopForge fork, development branches and reviews, automated tests, builds and development artifact storage. The goal is to deduplicate online content. Delivery staff select a version on a connected workstation, fetch missing content and create a [version-specific offline package](../development/loopforge/p01/delivery-options.md) to take to the site. GitHub holds no site credentials, signs in to no deployment host and initiates no customer rollout.
+
+| Local responsibility | Independence requirement |
+| --- | --- |
+| Installation, operation and maintenance | Keep verifiable packages, settings, images and rollback materials locally. Install, start, upgrade and roll back without a GitHub account, subscription, API or GHCR connection |
+| Products and customers | Manage identities, permissions, products, customers, devices, requirements, approvals, versions, deliveries and activation locally. Keep tasks, logs, databases and customer records on site |
+| Managed product development | Managed products including JAWorld use local Git, CI/CD, runners and artifact stores. Integrate existing services first. Keep their code, assets, builds and runtime records off GitHub |
+| Model services | Each customer can select local or external models. Confirm permitted data and connectivity separately for external calls. P01 uses no model. P02 requires access to the real Codex service |
+
+Local installations may span several machines on a private network. Design agents must still research open source online during development. [P01-16 and P01-17](../development/loopforge/p01/acceptance.md) cover offline installation and routine operation respectively. Verify upgrades and rollback separately under the [deployment plan](../development/loopforge/deployment.md).
+
 ## Two entry points, one delivery process
 
 | Stage | Decision | Record |

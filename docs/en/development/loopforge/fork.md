@@ -2,17 +2,22 @@
 
 [Architecture](README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/fork.md)
 
-**TiyLoop owns a long-lived development branch and its own interface.** Use a team GitHub fork and reference its development branch from the main repository through a Git submodule. Each deliverable pins one verified revision. The organization, paths and names below are proposals. No remote fork or submodule has been created as part of this plan.
+**Use a public GitHub fork in the TiyXR organization.** Track its development branch and pin a commit for each delivery. [GitHub fork visibility rules](https://docs.github.com/en/pull-requests/reference/forks) keep a fork of a public project public. Both repositories serve TiyLoop development only. The plan is approved. The fork and submodule have yet to be created.
 
 ## Repository boundaries
 
-| Location | Proposed convention | Responsibility |
+| Location | Convention | Responsibility |
 | --- | --- | --- |
 | Tencent upstream | `upstream = Tencent/LoopForge` | Read-only source of releases and fixes. Start at [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6), commit `86bcbcd7cc033f259ff92d69694b8f1561e48445` |
-| Team fork | `origin = TiyXR/LoopForge`, branch `codex/tiyloop` | Start from that tag. Maintain UI changes, required integration points and regression tests. Use `codex/lf-<task>` for individual changes |
+| Team fork | `origin = TiyXR/LoopForge`, default long-lived branch `codex/tiyloop` | Keep `main` for upstream reference. Start the maintained branch at the commit behind the tag above. Use `codex/lf-<task>` for changes |
 | TiyLoop repository | `integrations/loopforge` | Own business services, deployment, contracts, documentation and the submodule reference. Keep its own `origin` unchanged |
 
-Proposed `.gitmodules` entry, subject to confirming ownership, visibility and URL before setup.
+## First integration in P01
+
+1. Check organization permissions, visibility and name availability. Use GitHub's native fork and verify that its parent is `Tencent/LoopForge`. Set `upstream`, fetch `v0.4.6` and check `git rev-parse 'v0.4.6^{commit}'` to resolve the annotated tag to its commit.
+2. Keep one authorized local checkout under `integrations/loopforge` in the parent. Allow about 1 GiB and check actual space before checkout. Use `codex/lf-p01` for rule and build configuration changes. Preserve engineering constraints, MIT license and third-party notices. Keep the upstream interface unchanged in P01. Schedule the first real UI change for P10.
+3. Once authorized, integrate and push the initial configuration to `codex/tiyloop` and set it as the fork's default branch. Review upstream workflow triggers and permissions, enabling only the required build. Put the [manually triggered workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) on the default branch. Freeze the same commit for parent and CI.
+4. Register the following `.gitmodules` and gitlink on the parent's development line. Reuse the checkout. T03 checks the pointer and T04 builds the image. Reconcile them before delivery under the [P01 plan](p01/README.md).
 
 ```ini
 [submodule "loopforge"]
@@ -54,7 +59,7 @@ Use the parent commit defining the rules as their version. A submodule pointer u
 1. **Choose an update.** Consult [releases](https://github.com/Tencent/LoopForge/releases) and [upgrade notes](https://github.com/Tencent/LoopForge/blob/v0.4.6/CHANGELOG.md). Evaluate relevant fixes, features and critical patches. Never automatically track upstream main.
 2. **Integrate separately.** Fetch tags in the fork. Inspect diffs, APIs, runners, migrations, licenses and local UI changes. Branch `codex/lf-sync-<version>` from `codex/tiyloop` and merge the selected tag with its history. Document the source of any urgent single-commit backport. Never overwrite the maintained branch. See [GitHub fork synchronization](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork).
 3. **Resolve conflicts.** Reconcile upstream behavior with local requirements, especially navigation, styling, translations, sign-in, approval and APIs. Recheck both rule files and role versions and rerun the P03 and P04 policy cases. Run upstream checks, affected [P01–P10 cases](acceptance.md) and UI regressions. Compare desktop and narrow layouts with the same login, task, run, approval and error scenarios. Record versions, screenshots and blockers.
-4. **Promote or revert.** After review and authorization, merge into the fork branch, verify its final image, then update the parent pointer separately. On failure keep the old pointer. After cutover revert the pointer with a new commit and restore the matching image. Resolve incompatible data using the [recovery plan](deployment.md) before starting the old program.
+4. **Promote or revert.** After review and authorization, merge into the fork branch, verify its final image, then update the parent pointer separately. On failure keep the old pointer. Developers revert the pointer in a new commit. Sites restore matching local packages and settings after checking database compatibility under the [recovery plan](deployment.md), without fetching an old version from GitHub.
 
 ---
 

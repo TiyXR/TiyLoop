@@ -8,11 +8,16 @@
 | --- | --- |
 | How to customize the interface, refer to the fork and take upstream changes | [Fork and interface](fork.md) |
 | How to prepare the Kylin and Windows environment | [Deployment](deployment.md) |
+| How to deliver the first offline package, assign tasks and decide acceptance | [P01 plan](p01/README.md) · [17 checks](p01/acceptance.md) |
 | When the platform can develop TiyLoop | [P01–P10 validation and acceptance](acceptance.md) |
 
 ## Product scope
 
 TiyLoop serves small and midsize teams, including customer sites operated by our staff. Keep the [path from feedback to on-site verification](../../overview/product.md). Prioritize focused AI context, enforceable engineering rules and verifiable code quality. Split business logic by responsibility. A service remains the default upper bound for one development agent. Deploy existing products independently and write only the missing business features, necessary integrations and TiyLoop UI.
+
+## Development and local operation
+
+GitHub and Actions support TiyLoop's own development. Build from a pinned revision. Delivery staff fetch missing content, assemble the selected version on the packaging workstation, verify it and hand it to local administrators. Deployment, product management and agent scheduling stay local. The diagram shows the path for managed products. Git, CI, runners, identity and storage use local services. Configure model access separately. See [local independence](../../overview/product.md).
 
 ```mermaid
 flowchart TD
@@ -22,8 +27,8 @@ flowchart TD
     B -->|Issue and objective revision| L
     L -->|Run state and artifact references| B
     L --> A[Roles and Codex environment]
-    A --> G[Git task branch and review]
-    G --> CI[Existing CI]
+    A --> G[Local Git branch and review]
+    G --> CI[Local CI]
     CI --> W[Native Windows builds and tests]
     CI --> X[Linux and container tests]
     CI -->|Results for the exact commit| B
@@ -58,8 +63,8 @@ The [prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/e
 
 - Use [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) as the first reference. Reuse roles, execution, workflows and approvals. Learn from [Symphony's isolated issue workspaces](https://github.com/openai/symphony/blob/v0.0.3/elixir/README.md). Keep Symphony, Temporal and a second dispatch queue out of this path.
 - Use infrastructure for identity, credentials, access, isolation, network policy and elevation. Revisit requirements, configuration or existing providers first. Only a serious unresolved issue may enter the [security exception process](../../agents/service-scope.md). Each issue needs independent review and administrator approval before development. Retest, independent review and individual administrator clearance of the exact candidate must precede use.
-- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. The repository reset leaves deployed systems and databases untouched.
-- After P01–P05 pass, go straight to P10 for a small TiyLoop change. Once P10 passes, continue similar work while validating P06–P09 in parallel. Decide wider adoption, cutover and data handling after all ten pass.
+- The new baseline excludes the former scheduler, messaging, runners, Codex executor, evidence service and trial scripts. Recover useful behavioral checks as needed. Keep one active implementation per operation. During P01, retire the old development deployment in the sole `$HOME/tiyloop/dev` directory. Reuse Rootless Docker and migrate no old data. Keep the local Git archive for reference.
+- After P01–P05 pass, go straight to P10 for a small TiyLoop change. Once P10 passes, continue similar work while validating P06–P09 in parallel. Decide wider adoption and customer rollout after all ten pass.
 - For gaps, check upstream fixes, configuration and existing CI first. Revisit product selection only if necessary. Retain the local archive for comparison and leave 1B.4 paused.
 
 ---

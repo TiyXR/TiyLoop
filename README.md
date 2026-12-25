@@ -6,6 +6,8 @@ TiyLoop is a self-hosted AI software delivery platform for small and midsize tea
 
 **Design baseline.** The project is restarting with a team-maintained fork of Tencent LoopForge and a TiyLoop interface. This revision contains documentation only. The fork, submodule, deployment and P01–P10 validation are pending.
 
+**GitHub is for TiyLoop development only.** Deliver a versioned offline package. Local teams install, operate, update and roll back the platform and manage products without GitHub or GHCR. Model connectivity is a separate choice.
+
 **First real change.** After P01–P05 pass, use P10 for a small TiyLoop change. Verify P06–P09 separately for wider use. See [design decisions, code quality and security exceptions](docs/en/agents/service-scope.md).
 
 | Start here | Decision |
@@ -14,6 +16,7 @@ TiyLoop is a self-hosted AI software delivery platform for small and midsize tea
 | [Architecture](docs/en/development/loopforge/README.md) | Which responsibilities belong to TiyLoop, LoopForge, Git and CI? |
 | [Fork and interface](docs/en/development/loopforge/fork.md) | How will the parent pin a revision and take upstream fixes? |
 | [Deployment](docs/en/development/loopforge/deployment.md) | Where will the platform, Codex and native Windows builds run? |
+| [P01 implementation plan](docs/en/development/loopforge/p01/README.md) · [17 checks](docs/en/development/loopforge/p01/acceptance.md) | How do we turn our fork into a working local deployment and prove independence from GitHub? |
 | [P01–P10](docs/en/development/loopforge/acceptance.md) | What must pass before using this platform to develop TiyLoop? |
 
 [All design documents](docs/en/README.md) · [Contributor rules](AGENTS.md)

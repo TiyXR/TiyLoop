@@ -6,6 +6,8 @@ TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈
 
 **当前为重新开发的设计基线。** 团队将维护腾讯 LoopForge 的独立 Fork，打造 TiyLoop 自有界面。本版本仅含文档，尚未建立 Fork、接入子模块、部署平台或执行 P01–P10。
 
+**GitHub 只用于 TiyLoop 自身研发。** 团队通过版本化离线包交付。平台安装、运行、升级、回退和产品管理均在本地完成，不依赖 GitHub 或 GHCR。模型服务单独配置。
+
 **首个真实任务。** P01–P05 通过后即可进入 P10，用平台完成一项 TiyLoop 小改动。P06–P09 单独验证扩大使用范围所需的能力。详见[设计选型、代码质量与安全例外](docs/zh-CN/agents/service-scope.md)。
 
 | 阅读入口 | 主要问题 |
@@ -14,6 +16,7 @@ TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈
 | [研发架构调整](docs/zh-CN/development/loopforge/README.md) | TiyLoop、LoopForge、Git 和 CI 各自负责什么？ |
 | [Fork、主仓库引用与界面](docs/zh-CN/development/loopforge/fork.md) | 如何保留自有界面并选择性合入腾讯更新？ |
 | [部署方案](docs/zh-CN/development/loopforge/deployment.md) | 工作台、Codex 和 Windows 原生构建运行在哪里？ |
+| [P01 实施计划](docs/zh-CN/development/loopforge/p01/README.md) · [17 项验收](docs/zh-CN/development/loopforge/p01/acceptance.md) | 如何把团队 Fork 部署到本地并验证不依赖 GitHub？ |
 | [P01–P10 验证计划与验收标准](docs/zh-CN/development/loopforge/acceptance.md) | 何时可以用这套平台开发 TiyLoop 自身？ |
 
 [全部设计文档](docs/zh-CN/README.md) · [开发规则](AGENTS.md)

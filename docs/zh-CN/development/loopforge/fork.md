@@ -2,17 +2,22 @@
 
 [架构调整](README.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/fork.md)
 
-**TiyLoop 拥有自己的长期开发分支和界面。** 采用一个团队维护的 GitHub Fork。主仓库用 Git 子模块引用该 Fork 的开发分支，每个可交付版本固定一个已验证的提交。以下组织、路径和分支名为建议值，尚未建立远端仓库或子模块。
+**采用 TiyXR 组织下的公开 GitHub Fork。** 主仓库引用团队开发分支，固定每个交付版本的提交。按 [GitHub 的 Fork 可见性规则](https://docs.github.com/en/pull-requests/reference/forks)，公开上游的 Fork 同样公开。两仓只承载 TiyLoop 自身研发。方案已确定，尚未创建 Fork 或子模块。
 
 ## 两个仓库如何配合
 
-| 位置 | 建议约定 | 责任 |
+| 位置 | 约定 | 责任 |
 | --- | --- | --- |
 | 腾讯上游 | `upstream = Tencent/LoopForge` | 只读跟踪正式标签、变更说明和修复。首个基线为 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6)，提交 `86bcbcd7cc033f259ff92d69694b8f1561e48445` |
-| 团队 Fork | `origin = TiyXR/LoopForge`，长期分支 `codex/tiyloop` | 从上述标签起步，维护界面、必要的接口适配和回归测试。在 `codex/lf-<任务>` 上按功能提交 |
+| 团队 Fork | `origin = TiyXR/LoopForge`，默认长期分支 `codex/tiyloop` | `main` 保留作上游参考。长期分支从上述标签的实际提交建立。任务使用 `codex/lf-<任务>` |
 | TiyLoop 主仓库 | `integrations/loopforge` | 维护业务服务、部署、契约、文档和子模块指针。主仓库的 `origin` 保持不变 |
 
-拟议的 `.gitmodules` 片段如下。实施时先确认仓库归属、可见性与实际地址。当前文档不创建这些文件。
+## P01 首次接入
+
+1. 先查组织权限、可见性和同名仓库。使用 GitHub 原生 Fork，核对父仓库为 `Tencent/LoopForge`。设置 `upstream`，获取 `v0.4.6`，用 `git rev-parse 'v0.4.6^{commit}'` 核对实际提交，不能把附注标签对象当成提交。
+2. 在主仓库 `integrations/loopforge` 保留唯一的本地检出，预留约 1 GiB，首次检出前核对实际空间。用 `codex/lf-p01` 提交必要的规则和构建配置，保留工程约束、MIT 许可和第三方声明。P01 原样使用上游界面。首次真实界面改动放到 P10。
+3. 按授权将初始配置合入并推送到 `codex/tiyloop`，将其设为 Fork 默认分支。审核上游工作流的触发条件和权限，只启用本次所需的构建。将[手动构建入口](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)放在默认分支上。冻结同一提交给主仓库和 CI。
+4. 在主仓库开发线登记以下 `.gitmodules` 和 gitlink。复用上述检出，不另克隆。T03 核对指针，T04 生成镜像，交付前按 [P01 计划](p01/README.md)核对两者。
 
 ```ini
 [submodule "loopforge"]
@@ -54,7 +59,7 @@
 1. **选择时机。** 关注[发布记录](https://github.com/Tencent/LoopForge/releases)和[升级说明](https://github.com/Tencent/LoopForge/blob/v0.4.6/CHANGELOG.md)。新版本解决实际问题、带来所需功能或修复关键缺陷时评估，日常不自动跟随上游主分支。
 2. **独立集成。** 在 Fork 获取上游标签，检查前后差异、API、Runner、数据库迁移、许可证和本地界面改动。从当前 `codex/tiyloop` 建 `codex/lf-sync-<版本>`，合并选定的上游标签并保留合并历史。紧急单项修复可挑选明确的提交并记录来源。禁止强制覆盖长期分支。参考 [GitHub Fork 同步机制](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。
 3. **解决冲突。** 对照上游行为与 TiyLoop 需求逐处处理，重点检查样式、导航、翻译、登录、审批和 API。复核两份规则文件及角色版本，重跑 P03、P04 的规则用例。运行上游检查、相关 [P01–P10](acceptance.md) 和界面回归。对照同一组数据检查桌面和窄屏上的登录、任务、运行、审批及错误状态。结果附版本、截图和阻断项。
-4. **晋级与回退。** 评审通过后按授权合入 Fork 长期分支，验证最终提交构建的镜像，再单独更新主仓库指针。失败则保持原指针。已切换时用新提交回退指针、恢复匹配镜像。数据库不兼容时先按[部署回退方案](deployment.md)处理，禁止仅换旧程序强行启动。
+4. **晋级与回退。** 评审通过后按授权合入 Fork 长期分支，验证最终提交构建的镜像，再单独更新主仓库指针。失败则保持原指针。研发侧用新提交回退指针。现场使用本地保存的匹配包和配置，按[部署回退方案](deployment.md)先核实数据库兼容性，不依赖 GitHub 拉取旧版本。
 
 ---
 
