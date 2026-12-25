@@ -47,6 +47,8 @@
 | `LOOPFORGE_IMAGE`、`LOOPFORGE_MYSQL_IMAGE` | 与交付清单中的本地标签一致，分别核对镜像 ID。不得用浮动标签替代 |
 | `LOOPFORGE_OFFLINE`、`LOOPFORGE_RELEASE_CHECK`、`AGENTFLOW_BROWSER` | `1`、`0`、`off`。禁用在线拉取、版本检查和可选浏览器辅助容器。人员仍通过浏览器访问工作台 |
 
+**按包选择启动步骤。** 下文第 1–3 步的脚本命令适用于默认安装。若包内 `version.json` 指定 `install_mode=kylin`，按随包[安装手册](../../../../tools/delivery/INSTALL.md)的麒麟步骤导入、生成配置、启动和导入扩展，保留相同的离线观察、登录与重启检查。遇到空卷属性复制失败时，核实镜像目录后按手册配置 [`nocopy`](https://docs.docker.com/engine/storage/volumes/#mounting-a-volume-over-existing-data)。Compose 按[挂载目标合并](https://docs.docker.com/reference/compose-file/merge/#unique-resources)，逐项核对实际挂载。将站点配置、逐文件审批及重建耗时计入验收。
+
 1. **开始离线观察。** 从交付包到位到 P01-17 结束，按[验收要求](p01/acceptance.md)验证安装端、平台、沙箱和工作台不依赖 GitHub。先核验包及 Docker 端点，按[上游离线安装说明](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/deployment.md#offline-installation-and-private-registries)在部署根对清单中的每份归档分别执行 `bash start.sh load-images images/<归档名>.tar`，核对实际加载结果。
 2. **生成本地配置。** 先设置上表变量，再运行 [`bash scripts/configure.sh`](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/configure.sh) 生成本机密钥。核对并补全脚本未持久化的非密值，尤其是套接字、版本检查和镜像标签。按[上游 Compose](https://github.com/Tencent/LoopForge/blob/v0.4.6/compose.yaml)核对实际服务、镜像和挂载，避免输出完整环境。缺文件或镜像时先修正交付包。
 3. **离线启动。** 使用 `LOOPFORGE_OFFLINE=1 bash start.sh -d`。核对[安装器离线路径](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/install.sh#L175-L178)使用 `--no-build --pull never`，MySQL 健康，`artifact-migration` 正常退出，平台就绪。确认安装器随后完成[扩展和模板导入](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/install-schema-extensions.sh)。检查 `GET /api/health?ready=1`。不启用源码构建或在线更新。

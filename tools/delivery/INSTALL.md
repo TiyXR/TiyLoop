@@ -71,6 +71,46 @@ Run `LOOPFORGE_OFFLINE=1 bash start.sh -d`, then go to login.
 
 ## Kylin start / 麒麟启动
 
+### Site volume settings / 现场卷配置
+
+On a managed Rootless Docker host, initial volume creation can fail while copying the `security.kysec` attribute. If this applies, first verify that the exact MySQL image needs no seed files from `/var/lib/mysql` and that the platform needs none from `/data`. Stop if unsure. For a fresh installation only, merge the following into `compose.override.yaml` beside `compose.yaml`. Preserve existing site settings. Recheck both images after each upgrade.
+
+受管的 Rootless Docker 在首次建卷时可能无法复制 `security.kysec` 属性。遇到这种情况，先核实当前 MySQL 镜像的 `/var/lib/mysql` 和平台镜像的 `/data` 下均无初始化所需的预置文件。无法确认时停止。仅限全新安装，将下列设置合入 `compose.yaml` 同目录的 `compose.override.yaml`，保留已有现场配置。升级镜像后重新核查。
+
+```yaml
+services:
+  mysql:
+    volumes:
+      - type: volume
+        source: mysql-data
+        target: /var/lib/mysql
+        volume:
+          nocopy: true
+  artifact-migration:
+    volumes:
+      - type: volume
+        target: /var/lib/mysql
+        volume:
+          nocopy: true
+  platform:
+    volumes:
+      - type: volume
+        source: platform-data
+        target: /data
+        volume:
+          nocopy: true
+```
+
+This skips empty-volume prefill. Check the merged mounts locally without saving the full configuration. MySQL and the platform retain separate named volumes. Migration has its own anonymous volume. Preserve the socket and host data bindings. Keep the same file selection on subsequent commands. Avoid `down -v` as it removes named data volumes too.
+
+这项设置跳过空卷预填充。在本机核对合并后的挂载，避免保存完整配置。MySQL 与平台各自使用原有命名卷，迁移任务单独使用匿名卷。保留套接字和宿主数据绑定，后续命令继续使用相同配置文件。避免执行 `down -v`，该命令也会删除命名数据卷。
+
+### Start and verify / 启动与核验
+
+If site policy requires per-file approvals before starting containers, run `docker compose --profile platform create --no-build --pull never` after checking the tags. Verify each required executable and library against the approved image and use the site's existing approval process. Repeat for recreated containers, including health checks. Keep host policy unchanged.
+
+若现场要求在容器启动前逐文件审批，核对标签后先执行 `docker compose --profile platform create --no-build --pull never`。按已确认镜像核验必要程序与库，沿用现场审批流程。容器重建后重新核验，包括健康检查所需的依赖。保持宿主策略不变。
+
 Check the image names before starting. Wait for healthy MySQL and platform services and a successful `artifact-migration` exit.
 
 启动前核对镜像名。等待 MySQL 和平台健康，确认 `artifact-migration` 成功退出。
