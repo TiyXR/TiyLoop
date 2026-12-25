@@ -31,6 +31,12 @@ On 2026-12-25 Fork `26370068ac` reused the same Windows user's file-backed ChatG
 - Preflight blocked missing digests and extra input. Changing the digest and then restoring it still required a new check. The confirmation box started unchecked. The test canceled before confirmation and created no Run. Confirm the scope of the real call before reconnecting, repeating discovery and running preflight.
 - For T07, correlate the Run, node, Runner task and session. The public timeline can omit the source of actual model data. Check the material read event and same-thread `account/usage/read` source, model and effort for that task. Retain only the necessary redacted fields. Mark the check BLOCKED if independent evidence is missing.
 
+## First T07 result
+
+- All 19 fields matched across preflight, Run and claimed task on frozen revision `868662c0`. The selected Windows machine ran one manual task. The sandbox probe exited with code 0. The real CLI initialized a thread and exited with code 1. There was no confirmed file read, Gate submission, answer or `usage.final`. The read-only query for this thread returned no usage group. The actual model and quota impact remain unknown.
+- The temporary HOME and refresh listener disappeared after failure. The cleanup task stayed queued while the model catalog was invalid. The same machine completed cleanup after the owner repeated discovery. The original sign-in and material digest were unchanged. Check both the cleanup task and directory removal separately from the platform timestamp. No second model task was started.
+- Offline replay showed that multiple failures shared one message. The original cause remains unknown. The new diagnostic records only the first rejection category and stage without free text. A real retest requires a frozen same-source candidate, a fresh fictional batch and separate confirmation of scope.
+
 ## Login compatibility and failure handling
 
 | Situation | Response |

@@ -2,7 +2,7 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**T06 froze the candidate and verified the workbench across machines without a real model task.** P02-09 still needs dispatch and lease evidence. T07 will check P02-10 and P02-11. Final acceptance of the 18 checks remains open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**The first T07 run failed. There was no retry.** Candidate `0.1.0.1` passed P02-09 for manual dispatch and lease acquisition. P02-10 failed to verify the real read. P02-11 lacks evidence of the actual model. P02-16 covers cleanup and retained sign-in after failure only. T08 and final acceptance remain open. The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
 
 ## Common fixture and observations
 

@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Validation plan](../acceptance.md) · [Windows port](windows-runner.md) · [Login reuse](codex-login.md) · [18 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/README.md)
 
-**T01–T06 passed the interim checks without inference. T07 requires separate confirmation of the real call.** The user approved the [community port](windows-runner.md) and the 12 person-day limit. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
+**T01–T06 passed the interim checks without inference. T07 ran the one authorized real task. It failed and dispatch stopped.** The user approved the [community port](windows-runner.md) and the 12 person-day limit. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
 
 ## Five decisions
 
