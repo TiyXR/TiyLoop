@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.zh-CN.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/README.md)
 
-**已决定优先采用腾讯 LoopForge，维护 TiyLoop 自己的 Fork。** 这是重新开发的设计基线，P01–P10 均未开始。1B.4 及之前的实现已在本地归档。新主仓库只保留设计与开发规则，尚未接入 Fork、部署平台或启动验证。
+**TiyLoop 维护腾讯 LoopForge 的独立 Fork。** P01 正在执行。主仓库通过子模块固定 Fork 提交，提供[离线制包工具](../../../../tools/delivery/README.md)。1B.4 及之前的实现已在本地归档。
 
 | 要做的决定 | 阅读入口 |
 | --- | --- |

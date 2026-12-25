@@ -2,7 +2,7 @@
 
 [TiyLoop](../../../../README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/README.md)
 
-**TiyLoop will maintain its own fork of Tencent LoopForge.** This is a design baseline for a fresh start. P01–P10 have not run. The implementation through 1B.4 is archived locally. This repository currently holds design documents and development rules. Fork integration and deployment are pending.
+**TiyLoop maintains its own fork of Tencent LoopForge.** P01 is underway. The main repository pins the fork as a submodule and contains the [offline packaging tools](../../../../tools/delivery/README.md). The implementation through 1B.4 is archived locally.
 
 | Decision | Guide |
 | --- | --- |

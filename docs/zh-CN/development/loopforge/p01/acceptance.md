@@ -2,7 +2,7 @@
 
 [任务计划](README.md) · [部署步骤](../deployment.md) · [总验收](../acceptance.md) · [English](../../../../en/development/loopforge/p01/acceptance.md)
 
-**17 项均为 `NOT_RUN`。** 同一候选的所有检查均有证据且独立评审通过，P01 才能记为 `PASS`。表中是预期行为，没有实测结果。
+**P01 正在执行。** 同一候选的所有检查均有证据且独立评审通过，P01 才能记为 `PASS`。表中列出预期行为。实测结果和证据随候选保留在本地验收报告中。
 
 ## 如何执行
 

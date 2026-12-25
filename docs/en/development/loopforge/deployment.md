@@ -2,7 +2,7 @@
 
 [Architecture](README.md) · [P01 tasks](p01/README.md) · [Acceptance](p01/acceptance.md) · [简体中文](../../../zh-CN/development/loopforge/deployment.md)
 
-**Planned, awaiting deployment.** GitHub hosts code, builds and artifacts for TiyLoop development only. A versioned offline package is the handoff. Once operators have the package, they can deploy without GitHub, GHCR, a cloud runner or a remote repository. Actions never connects to the deployment host.
+**P01 deployment procedure.** Record the outcome in the local acceptance report. GitHub hosts code, builds and artifacts for TiyLoop development only. A versioned offline package is the handoff. Once operators have the package, they can deploy without GitHub, GHCR, a cloud runner or a remote repository. Actions never connects to the deployment host.
 
 ## Preflight
 

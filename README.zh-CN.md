@@ -4,7 +4,7 @@
 
 TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈或主动需求出发，经 AI 研发、独立评审、真实构建和发布审批，追踪到客户现场实际生效的版本。
 
-**当前为重新开发的设计基线。** 团队将维护腾讯 LoopForge 的独立 Fork，打造 TiyLoop 自有界面。本版本仅含文档，尚未建立 Fork、接入子模块、部署平台或执行 P01–P10。
+**P01 正在执行。** 已用 `integrations/loopforge` 固定[团队 Fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) 的提交。可用[制包工具](tools/delivery/README.md)下载候选并导出离线包。[P01 验收](docs/zh-CN/development/loopforge/p01/acceptance.md)覆盖安装和独立运行，本阶段沿用上游界面。
 
 **GitHub 只用于 TiyLoop 自身研发。** 团队通过版本化离线包交付。平台安装、运行、升级、回退和产品管理均在本地完成，不依赖 GitHub 或 GHCR。模型服务单独配置。
 

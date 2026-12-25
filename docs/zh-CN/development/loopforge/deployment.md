@@ -2,7 +2,7 @@
 
 [架构](README.md) · [P01 任务](p01/README.md) · [验收](p01/acceptance.md) · [English](../../../en/development/loopforge/deployment.md)
 
-**计划状态，尚未部署。** GitHub 只承担 TiyLoop 自身研发侧的源码管理、构建和制品存储。交付边界是一份版本化离线包。安装人员取得包后，依靠已有的本地宿主工具即可部署，全程无需 GitHub、GHCR、云端 Runner 或远程仓库。部署端不接收 Actions 发起的连接。
+**P01 部署步骤。** 结果记录在本地验收报告中。 GitHub 只承担 TiyLoop 自身研发侧的源码管理、构建和制品存储。交付边界是一份版本化离线包。安装人员取得包后，依靠已有的本地宿主工具即可部署，全程无需 GitHub、GHCR、云端 Runner 或远程仓库。部署端不接收 Actions 发起的连接。
 
 ## 实施前核对
 

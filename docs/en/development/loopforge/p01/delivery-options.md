@@ -2,7 +2,7 @@
 
 [P01 tasks](README.md) · [Delivery and deployment](../deployment.md) · [简体中文](../../../../zh-CN/development/loopforge/p01/delivery-options.md)
 
-**GHCR + regctl is the preferred P01 route. Compatibility and actual savings await testing.** Start with `regctl v0.12.0`. If frequent changes to large layers limit reuse, compare `desync` on the same inputs. Avoid parallel online stores and custom download protocols, delta algorithms or verification mechanisms.
+**P01 uses GHCR and `regctl v0.12.0`.** Follow the [Windows packaging instructions](../../../../../tools/delivery/README.md). Use the same full parent commit and candidate manifest digest for both steps, including when rebuilding older versions. Record the measured reuse for each candidate. If frequent changes to large layers limit reuse, compare `desync` on the same inputs. Avoid parallel online stores and custom download protocols, delta algorithms or verification mechanisms.
 
 ## One online collection, multiple version manifests
 

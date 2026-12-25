@@ -1,6 +1,6 @@
 # TiyLoop development
 
-Read the [architecture](docs/en/development/loopforge/README.md) or [中文方案](docs/zh-CN/development/loopforge/README.md) and the relevant [acceptance case](docs/en/development/loopforge/acceptance.md). The new baseline is documentation only. Plans are not authorization to create a fork, provision a deployment, call a model or start validation.
+Read the [architecture](docs/en/development/loopforge/README.md) or [中文方案](docs/zh-CN/development/loopforge/README.md) and the relevant [acceptance case](docs/en/development/loopforge/acceptance.md). Plans are not authorization to create a fork, provision a deployment, call a model or start validation.
 
 - GitHub is for developing TiyLoop itself, including its LoopForge fork and build artifacts. Delivery ends at a versioned offline package. Install, run, upgrade, roll back and manage products locally. Keep deployment credentials, customer repositories, jobs, logs and data off GitHub. An external model requires separate configuration. See the [P01 plan](docs/en/development/loopforge/p01/README.md) and [local deployment](docs/en/development/loopforge/deployment.md).
 

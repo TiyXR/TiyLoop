@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Fork](../fork.md) · [Deployment](../deployment.md) · [17 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p01/README.md)
 
-**Plan agreed. Execution status is `NOT_RUN`.** Install the team fork from an offline package on Kylin Linux. Exercise real sandbox scripts, human approval, artifact retention and restart. Use the demo project with fictional inputs only. Deliver a traceable candidate package, a usable local workspace and an acceptance report.
+**P01 is underway.** Install the team fork from an offline package on Kylin Linux. Exercise real sandbox scripts, human approval, artifact retention and restart. Use the demo project with fictional inputs only. Deliver a traceable candidate package, a usable local workspace and an acceptance report.
 
 ## Five decisions
 
@@ -14,7 +14,7 @@
 | 4. UI | Validate the upstream interface unchanged. Document TiyLoop visual guidelines in the fork and defer the first UI customization to P10 |
 | 5. Operations | Once the stage starts, set up the fork, branches, single submodule checkout, build, deployment, local development administrator, model-free checks and same-scope fixes and retests. Confirm each push with the user. Decide out-of-scope deletions, host reboots, releases and customer installations separately |
 
-This revision documents the plan only. P01 excludes Codex, customer source, JAWorld, native Windows CI and new orchestration systems. Reuse upstream scripts, CI and system tools. Keep configuration changes minimal. Apply the [design and review rules](../../../agents/service-scope.md) to gaps.
+P01 excludes Codex, customer source, JAWorld, native Windows CI and new orchestration systems. Reuse upstream scripts, CI and system tools. Keep configuration changes minimal. Apply the [design and review rules](../../../agents/service-scope.md) to gaps.
 
 **Use [GHCR + regctl](delivery-options.md) as the preferred route.** Reuse online content by digest. Fetch missing content on Windows and export offline from the manifest. P01-03 checks cache reuse and packaging, P01-04 checks the handoff, and P01-16 and 17 verify independent installation and operation.
 

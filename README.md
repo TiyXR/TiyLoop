@@ -4,7 +4,7 @@
 
 TiyLoop is a self-hosted AI software delivery platform for small and midsize teams. Follow a customer report or a planned feature through development, independent review, real builds and release approval to the version actually running at each site.
 
-**Design baseline.** The project is restarting with a team-maintained fork of Tencent LoopForge and a TiyLoop interface. This revision contains documentation only. The fork, submodule, deployment and P01–P10 validation are pending.
+**P01 is underway.** The [team fork](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) is pinned at `integrations/loopforge`. Use the [delivery tools](tools/delivery/README.md) to fetch a candidate and export an offline package. [P01 acceptance](docs/en/development/loopforge/p01/acceptance.md) covers installation and independent operation. P01 keeps the upstream interface.
 
 **GitHub is for TiyLoop development only.** Deliver a versioned offline package. Local teams install, operate, update and roll back the platform and manage products without GitHub or GHCR. Model connectivity is a separate choice.
 

@@ -21,7 +21,7 @@ Before either load, export `DOCKER_HOST=unix://<absolute project socket path>` i
 
 ```bash
 package=$PWD
-cd "$HOME/tiyloop/dev" || exit 1
+mkdir -p "$HOME/tiyloop/dev" && cd "$HOME/tiyloop/dev" || exit 1
 tar -xf "$package/install.tar" &&
   bash start.sh load-images "$package/loopforge.tar" &&
   bash start.sh load-images "$package/mysql.tar" &&

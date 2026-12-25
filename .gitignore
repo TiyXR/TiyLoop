@@ -1,0 +1,7 @@
+# Local deployment inputs, OCI layouts, packages and test evidence
+/.local/
+/artifacts/
+
+# Python tools
+__pycache__/
+*.pyc

@@ -2,7 +2,7 @@
 
 [架构调整](README.md) · [部署方案](deployment.md) · [English](../../../en/development/loopforge/acceptance.md)
 
-**十项均为 `NOT_RUN`。** 评估对象是固定提交的 TiyLoop Fork 和配套基础设施。上游演示、旧系统验收、模拟接口和本文中的操作步骤均不算通过证据。验证将在单独启动后执行。
+**P01 正在执行，P02–P10 均为 `NOT_RUN`。** 评估对象是固定提交的 TiyLoop Fork 和配套基础设施。上游演示、旧系统验收、模拟接口和本文中的操作步骤均不算通过证据。
 
 ## 顺序和判定
 

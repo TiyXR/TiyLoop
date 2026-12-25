@@ -2,7 +2,7 @@
 
 [Architecture](README.md) · [Contents](../../README.md) · [简体中文](../../../zh-CN/development/loopforge/fork.md)
 
-**Use a public GitHub fork in the TiyXR organization.** Track its development branch and pin a commit for each delivery. [GitHub fork visibility rules](https://docs.github.com/en/pull-requests/reference/forks) keep a fork of a public project public. Both repositories serve TiyLoop development only. The plan is approved. The fork and submodule have yet to be created.
+**Use a public GitHub fork in the TiyXR organization.** Track its development branch and pin a commit for each delivery. [GitHub fork visibility rules](https://docs.github.com/en/pull-requests/reference/forks) keep a fork of a public project public. Both repositories serve TiyLoop development only. The [team branch](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop) is the default. See [.gitmodules](../../../../.gitmodules) for the registered submodule.
 
 ## Repository boundaries
 

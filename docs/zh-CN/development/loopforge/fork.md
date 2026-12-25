@@ -2,7 +2,7 @@
 
 [架构调整](README.md) · [目录](../../README.md) · [English](../../../en/development/loopforge/fork.md)
 
-**采用 TiyXR 组织下的公开 GitHub Fork。** 主仓库引用团队开发分支，固定每个交付版本的提交。按 [GitHub 的 Fork 可见性规则](https://docs.github.com/en/pull-requests/reference/forks)，公开上游的 Fork 同样公开。两仓只承载 TiyLoop 自身研发。方案已确定，尚未创建 Fork 或子模块。
+**采用 TiyXR 组织下的公开 GitHub Fork。** 主仓库引用团队开发分支，固定每个交付版本的提交。按 [GitHub 的 Fork 可见性规则](https://docs.github.com/en/pull-requests/reference/forks)，公开上游的 Fork 同样公开。两仓只承载 TiyLoop 自身研发。[团队分支](https://github.com/TiyXR/LoopForge/tree/codex/tiyloop)已设为默认，子模块已登记到 [.gitmodules](../../../../.gitmodules)。
 
 ## 两个仓库如何配合
 

@@ -12,16 +12,17 @@ Use the exact **candidate manifest** digest from the successful Fork workflow su
 
 ```powershell
 $candidate = Read-Host 'Candidate manifest digest (sha256:...)'
+$python = Read-Host 'Path to Python 3.11+ executable'
 $regctl = Read-Host 'Path to regctl.exe'
 $parent = git --no-lazy-fetch rev-parse HEAD
 if ($LASTEXITCODE) { throw 'Cannot resolve TiyLoop HEAD' }
 $common = @('--version', '0.1.0.0', '--candidate', $candidate, '--parent', $parent,
             '--cache', 'artifacts/oci', '--regctl', $regctl)
-python tools/delivery/p01.py fetch @common
+& $python tools/delivery/p01.py fetch @common
 if ($LASTEXITCODE) { throw 'Fetch failed' }
 
 # Disconnect here. 此时可断网。
-python tools/delivery/p01.py export @common --output 'artifacts/delivery/0.1.0.0'
+& $python tools/delivery/p01.py export @common --output 'artifacts/delivery/0.1.0.0'
 if ($LASTEXITCODE) { throw 'Export failed' }
 ```
 
