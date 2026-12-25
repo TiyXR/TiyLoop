@@ -54,6 +54,8 @@ Follow [rule synchronization](fork.md) to check actual inputs in separate clean 
 
 **Pass when** missing, stale or conflicting rules are caught and corrected before coding. The next agent receives the current objective, applicable rules and relevant marker and follows the new revision. Record unrelated defects separately. Obsolete instructions, irrelevant markers and full logs stay out of new inputs. Unrequested artifacts stay closed. Repeated failures trigger reassessment. Drift triggers a fresh session using the latest brief. Work stops once the goal is met. Absence from the final answer alone is insufficient. Mark missing input evidence `BLOCKED`.
 
+**Waiting checks** follow the [waiting rules](../../agents/service-scope.md#waiting-for-work). Cover completion before subscription, duplicate or mismatched notifications, disconnects, missing events, unavailable notifications, rate limits, cancellation and timeout. Confirm normal waits have no periodic reads and verify completion against the authoritative result. For fallback, check aggregate query counts, minimum spacing and backoff per target. Confirm no queries or redispatch after stopping. Keep redacted events, query timestamps and stop reasons.
+
 **Evidence** includes rule sources and versions from both repositories, redacted input comparisons, handoffs, artifact access, corrected instructions and stop or restart records. Exclude raw conversation and private reasoning.
 
 ### P05　Commits, independent review, real CI and basic cancellation

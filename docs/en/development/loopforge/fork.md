@@ -48,9 +48,9 @@ The parent's [AGENTS.md](../../../../AGENTS.md) and [design and review rules](..
 
 | Location | Action |
 | --- | --- |
-| Fork `AGENTS.md` | Preserve upstream engineering, directory, test and contribution rules. Summarize design before coding, online research, individual security exceptions, service scope, quality and Git rules. Reference the parent policy commit and document paths so a standalone session need not read the whole parent |
+| Fork `AGENTS.md` | Preserve upstream engineering, directory, test and contribution rules. Summarize design before coding, online research, individual security exceptions, service scope, event waits, polling limits, quality and Git rules. Reference the parent policy commit and document paths so a standalone session need not read the whole parent |
 | Fork `design.md` and `AGENTS.md` | Where [upstream UI instructions](https://github.com/Tencent/LoopForge/blob/v0.4.6/AGENTS.md#L80-L86) conflict with TiyLoop visuals, explicitly use TiyLoop branding, layout and component guidelines. Override only conflicting visual requirements. Preserve engineering rules and licenses |
-| LoopForge roles and tasks | Reference the same rule version and the short requirements for each role. Include the current objective, requirement revision, repository, base, service scope and acceptance conditions on the task |
+| LoopForge roles and tasks | Reference the same rule version and the short requirements for each role. Include [waiting rules](../../agents/service-scope.md#waiting-for-work) for roles that wait. Hand off the observer, original job and attempt IDs, event source, deadline and fallback interval. Include the current objective, requirement revision, repository, base, service scope and acceptance conditions on the task |
 
 Use the parent commit defining the rules as their version. A submodule pointer update alone requires no matching edit to the fork's policy version. At setup, after policy changes and during upstream integration, start separate clean sessions in the parent and fork. Check the actual instructions, roles and active requirements in P03 and P04. Pause affected development until missing, stale or conflicting rules are corrected and retested.
 

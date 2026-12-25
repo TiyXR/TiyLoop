@@ -41,6 +41,16 @@ Record review findings, approver, time and applicable revision in existing ticke
 - Record unrelated issues separately. After a correction, update the active revision, identify superseded constraints and recheck affected decisions. Stop repeated attempts at the same failure, capture evidence and reassess. Restart a drifting session with the latest brief.
 - Independent review uses the current requirements, pinned commit, diff and actual test records. Leave the developer's conversation behind. Stop once the goal is met. Avoid unrelated refactoring.
 
+## Waiting for work
+
+The controller, agents and their scripts should use trusted completion notifications, process exit signals or cancellable blocking waits. Use a one-shot timer for a known deadline. Stay within existing access and connections. Do not expose ports, broaden permissions or transmit private data to arrange a wait.
+
+- Subscribe before checking current state or use an atomic wait to avoid missing a completion. Match the source, job and attempt. Ignore duplicates, stale events and unrelated notifications. A notification wakes the observer. Verify the outcome against the authoritative state and result. Reconcile the original job after a disconnect without redispatching it.
+- Poll only when events are unavailable or unreliable. Assign one observer per target. Across all agents, default to at most one check every 5 seconds locally, 30 seconds remotely or 60 seconds for long builds. Use the longest applicable interval. Double the interval on unchanged state or errors up to 5 minutes. Always honor longer rate limits, `Retry-After` values and service requirements. Do not multiply requests across sessions or repeatedly use short timeouts.
+- Set a deadline and cancellation conditions before waiting. Stop and unsubscribe on completion, cancellation or timeout. If the outcome remains unknown at timeout, keep the job ID and report it as unconfirmed. Do not infer success or rerun it. Pass along only meaningful changes and the outcome. These limits cover agent status queries. Leave service heartbeats, leases and event streams intact.
+
+The intervals are TiyLoop defaults. Consult [GitHub guidance on events and rate limits](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api) and [Go process waits](https://pkg.go.dev/os/exec#Cmd.Wait) when integrating.
+
 ## Code quality and acceptance
 
 Organize directories by business capability. Give each module a single clear responsibility and explicit interfaces. Avoid oversized files, catch-all classes, duplicate wrappers and speculative abstractions. Keep sound upstream structure. Remove replaced code, update docs and verify a single active path. State the purpose and removal condition for necessary compatibility code.
