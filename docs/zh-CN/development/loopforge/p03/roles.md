@@ -2,7 +2,15 @@
 
 [P03 计划](README.md) · [Windows Runner](windows-runner.md) · [设计检查](design-gate.md) · [验收](acceptance.md) · [English](../../../../en/development/loopforge/p03/roles.md)
 
-主控维护业务目标、有效修订、依赖和验收状态。通过 LoopForge 的[角色与规则 API](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md)配置五个项目私有角色。每个角色有独立提示词、适用规则、输入、可用能力、产物和执行记录。以下名称和文件名供 T05 配置，验收时记录实际角色 ID、版本及产物标识。
+主控维护业务目标、有效修订、依赖和验收状态。通过 LoopForge 的[角色与规则 API](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md)配置五个项目私有角色。每个角色有独立提示词、适用规则、输入、可用能力、产物和执行记录。以下名称对应 T05 模板，验收时记录实际角色 ID、版本及产物标识。
+
+## T05 模板与实测边界
+
+[角色与规则](../../../../../contracts/loopforge/roles/registry.json)按原生格式分别保存一条项目规则和五个角色。部署时先绑定真实项目和机器，为模板 ID 分配项目内唯一的实际 ID，同步更新规则引用。先保存规则，再保存角色并回读版本、内容和授权机器。模板语义键依次为 `requirements`、`design`、`development`、`review`、`test`。
+
+[输出字段](../../../../../contracts/loopforge/roles/output-properties.json)只合并 `common` 和当前角色。交给 CLI 的 JSON Schema 根类型为 `object`，合并字段全部列入 `required`，`additionalProperties` 设为 `false`。唯一一次 Gate 调用的 `reason` 与产物的 `summary` 相同。Gate 决定为 `pass`、`fail` 或 `rework`。设计缺证时允许选型为 `null`，不得通过。开发结束后由宿主绑定真实提交。审批由平台处理。
+
+[离线契约测试](../../../../../contracts/loopforge/roles/test_roles.py)检查五份模板。T05a 已在 Fork 的 HTTP 处理程序和测试数据库中逐一保存、回读并解析规则，使用模拟 Windows 机器和模型目录。正式派发、角色权限生效和同一 Run 的运行结果仍需单独核验。
 
 ## 一个需求怎样流转
 

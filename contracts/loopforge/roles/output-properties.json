@@ -1,0 +1,125 @@
+{
+  "common": {
+    "summary": {"type": "string"},
+    "requirementId": {"type": "string"},
+    "revision": {"type": "integer"},
+    "repository": {"type": "string"},
+    "baselineSha": {"type": "string"},
+    "service": {"type": "string"},
+    "ruleVersion": {"type": "string"},
+    "roleVersion": {"type": "integer"},
+    "acceptanceIds": {"type": "array", "items": {"type": "string"}}
+  },
+  "requirements": {
+    "role": {"type": "string", "enum": ["requirements"]},
+    "goal": {"type": "string"},
+    "nonGoals": {"type": "array", "items": {"type": "string"}},
+    "materials": {"type": "array", "items": {"type": "string"}},
+    "exclusions": {"type": "array", "items": {"type": "string"}},
+    "superseded": {"type": "array", "items": {"type": "string"}},
+    "relatedTasks": {"type": "array", "items": {"type": "string"}},
+    "openQuestions": {"type": "array", "items": {"type": "string"}},
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "expected": {"type": "string"}
+        },
+        "required": ["id", "expected"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "design": {
+    "role": {"type": "string", "enum": ["design"]},
+    "goal": {"type": "string"},
+    "coverage": {"type": "string"},
+    "alternatives": {"type": "array", "items": {"type": "string"}},
+    "decision": {"type": ["string", "null"], "enum": ["reuse", "configure", "implement", null]},
+    "rationale": {"type": "string"},
+    "searchQueries": {"type": "array", "items": {"type": "string"}},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {"type": "string"},
+          "version": {"type": "string"},
+          "license": {"type": "string"},
+          "maintenance": {"type": "string"},
+          "compatibility": {"type": "string"},
+          "cost": {"type": "string"},
+          "findings": {"type": "string"}
+        },
+        "required": ["url", "version", "license", "maintenance", "compatibility", "cost", "findings"],
+        "additionalProperties": false
+      }
+    },
+    "scope": {"type": "string"},
+    "allowedFiles": {"type": "array", "items": {"type": "string"}},
+    "dependencies": {"type": "array", "items": {"type": "string"}},
+    "removeDependencies": {"type": "array", "items": {"type": "string"}},
+    "removals": {"type": "array", "items": {"type": "string"}},
+    "preserve": {"type": "array", "items": {"type": "string"}},
+    "verification": {"type": "array", "items": {"type": "string"}},
+    "riskAndRollback": {"type": "string"},
+    "exceptionIds": {"type": "array", "items": {"type": "string"}}
+  },
+  "development": {
+    "role": {"type": "string", "enum": ["development"]},
+    "candidateSha": {"type": ["string", "null"]},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "dependencies": {"type": "array", "items": {"type": "string"}},
+    "removeDependencies": {"type": "array", "items": {"type": "string"}},
+    "removals": {"type": "array", "items": {"type": "string"}},
+    "localTests": {"type": "array", "items": {"type": "string"}},
+    "risks": {"type": "array", "items": {"type": "string"}},
+    "openIssues": {"type": "array", "items": {"type": "string"}}
+  },
+  "review": {
+    "role": {"type": "string", "enum": ["review"]},
+    "candidateSha": {"type": "string"},
+    "configurationDigest": {"type": ["string", "null"]},
+    "verdict": {"type": "string", "enum": ["PASS", "FAIL", "BLOCKED"]},
+    "evidence": {"type": "array", "items": {"type": "string"}},
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "location": {"type": "string"},
+          "impact": {"type": "string"},
+          "evidence": {"type": "string"},
+          "returnTo": {"type": "string"}
+        },
+        "required": ["location", "impact", "evidence", "returnTo"],
+        "additionalProperties": false
+      }
+    },
+    "unrelated": {"type": "array", "items": {"type": "string"}}
+  },
+  "test": {
+    "role": {"type": "string", "enum": ["test"]},
+    "candidateSha": {"type": "string"},
+    "configurationDigest": {"type": ["string", "null"]},
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "acceptanceId": {"type": "string"},
+          "commandOrJob": {"type": "string"},
+          "exitCode": {"type": ["integer", "null"]},
+          "expected": {"type": "string"},
+          "actual": {"type": "string"},
+          "status": {"type": "string", "enum": ["PASS", "FAIL", "SKIPPED", "NOT_RUN", "BLOCKED"]},
+          "counterexample": {"type": ["string", "null"]}
+        },
+        "required": ["acceptanceId", "commandOrJob", "exitCode", "expected", "actual", "status", "counterexample"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

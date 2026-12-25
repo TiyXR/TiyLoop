@@ -2,7 +2,15 @@
 
 [P03 plan](README.md) · [Windows Runner](windows-runner.md) · [Design checks](design-gate.md) · [Acceptance](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/roles.md)
 
-The controller tracks the business goal, active revision, dependencies and acceptance state. Configure five private project roles through the LoopForge [role and rule APIs](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md). Each role has distinct instructions, applicable rules, inputs, capabilities, outputs and execution records. The names below guide T05. Record actual role IDs, versions and artifact IDs during verification.
+The controller tracks the business goal, active revision, dependencies and acceptance state. Configure five private project roles through the LoopForge [role and rule APIs](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md). Each role has distinct instructions, applicable rules, inputs, capabilities, outputs and execution records. The names below correspond to the T05 templates. Record actual role IDs, versions and artifact IDs during verification.
+
+## T05 templates and verification scope
+
+[Roles and rules](../../../../../contracts/loopforge/roles/registry.json) use native records for one project rule and five roles. At deployment bind the actual project and machine, give each template ID a unique deployed ID for that project and update rule references. Save rules first, then roles. Read back versions, content and machine assignments. The semantic keys are `requirements`, `design`, `development`, `review` and `test`, respectively.
+
+For [output fields](../../../../../contracts/loopforge/roles/output-properties.json), combine only `common` and the current role. The CLI JSON Schema uses an `object` root, includes all merged fields in `required` and sets `additionalProperties` to `false`. The single Gate call's `reason` must match the artifact's `summary`. Gate allows `pass`, `fail` or `rework`. Design may return `null` for the choice when evidence is unavailable and cannot pass in that case. The host binds the actual commit after development. The platform handles approvals.
+
+[Offline contract tests](../../../../../contracts/loopforge/roles/test_roles.py) check the five templates. T05a saved and read them back and resolved rules through the fork's HTTP handlers and test database using a synthetic Windows machine and model catalog. Live dispatch, effective role permissions and results in a single Run still need separate verification.
 
 ## One requirement through the workflow
 
