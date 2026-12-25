@@ -28,6 +28,17 @@ tar -xf "$package/install.tar" &&
   LOOPFORGE_OFFLINE=1 LOOPFORGE_DATA_DIR="$PWD/data" bash scripts/configure.sh
 ```
 
+Run these read-only checks using each component's exact `tag` from `version.json`. Confirm both tags and `linux/amd64`. On Docker 29 with the classic `vfs` driver, compare `.Id` to that component's `id` (configuration digest). With the containerd image store, a single-platform image may report its manifest digest instead. Compare it to the same component's `digest`. Stop on any mismatch.
+
+按 `version.json` 中两个组件各自的 `tag` 执行以下只读检查。核对两个标签和 `linux/amd64`。Docker 29 使用传统 `vfs` 驱动时，将 `.Id` 与对应组件的 `id`（配置摘要）比对。使用 containerd 镜像存储时，单平台镜像可能返回清单摘要，此时与该组件的 `digest` 比对。任一不符即停止。
+
+```bash
+docker info --format '{{.Driver}} {{json .DriverStatus}}'
+read -r -p 'LoopForge tag> ' platform_tag
+read -r -p 'MySQL tag> ' mysql_tag
+docker image inspect --format '{{json .RepoTags}} {{.Os}}/{{.Architecture}} {{.Id}}' "$platform_tag" "$mysql_tag"
+```
+
 Keep the generated secrets local. Edit the non-secret values in `.env` before starting. Set `DOCKER_HOST` to the verified local `unix://` endpoint and `LOOPFORGE_DOCKER_SOCKET` to its absolute path. Set `LOOPFORGE_IMAGE` and `LOOPFORGE_MYSQL_IMAGE` to the two exact tags from `version.json`. Confirm the settings below.
 
 生成的密钥只留在本地。启动前修改 `.env` 非密配置，将 `DOCKER_HOST` 设为已确认的本地 `unix://` 端点，`LOOPFORGE_DOCKER_SOCKET` 设为同一套接字绝对路径。按 `version.json` 中的两个完整标签设置 `LOOPFORGE_IMAGE` 和 `LOOPFORGE_MYSQL_IMAGE`，核对以下配置。
