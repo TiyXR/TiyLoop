@@ -21,6 +21,14 @@
 - [Local account login, model discovery and real invocation](development/loopforge/p02/codex-login.md)
 - [P02-01 through P02-18 criteria and evidence](development/loopforge/p02/acceptance.md)
 
+## P03 · Five agents and design before development
+
+- [Five decisions, technical plan and twelve tasks](development/loopforge/p03/README.md)
+- [Generalizing the Windows Runner, workspace and deployment](development/loopforge/p03/windows-runner.md)
+- [Five roles, focus, handoffs and rework](development/loopforge/p03/roles.md)
+- [Design artifacts, dispatch prerequisites, rules and per-issue approval](development/loopforge/p03/design-gate.md)
+- [P03-01 through P03-24 criteria and evidence](development/loopforge/p03/acceptance.md)
+
 ## Validation and development
 
 - [Kylin Linux, Rootless Docker, Codex and Windows CI deployment](development/loopforge/deployment.md)

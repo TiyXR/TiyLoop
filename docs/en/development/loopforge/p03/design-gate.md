@@ -1,0 +1,57 @@
+# Design prerequisites and rule enforcement
+
+[P03 plan](README.md) · [Roles](roles.md) · [24 checks](acceptance.md) · [Shared rules](../../../agents/service-scope.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/design-gate.md)
+
+**Development cannot start without a valid design.** Ordinary designs require no individual administrator signature. The controller decides dispatch using the latest requirement, validated design artifact and actual run records. A developer's claim, a model's `pass`, successful script status or manual action is insufficient on its own.
+
+## Contents of a valid design
+
+The design agent checks the product, configuration, existing dependencies and standard library first, then assesses mature open-source products, frameworks and libraries in that order. Research every feature online, including small changes. Check official behavior even for direct reuse. Record the time, tool actions or traceable search records, sources consulted and conclusions. Return to design for missing evidence when online verification is unavailable. Searches have no timing or frequency restrictions. Use only public queries.
+
+The table specifies the minimum business content of `design.json`. T05 may map this to existing role and artifact fields. Obtain task and run identifiers from platform records where available. A short task-card entry for a small change must still convey this information.
+
+| Content | Minimum record |
+| --- | --- |
+| Active inputs | Requirement ID and revision, expected behavior, acceptance IDs, repository, base SHA, service, rule revision and role version |
+| Coverage and choice | Existing coverage, alternatives and trade-offs. Select exactly one of `reuse` for direct reuse, `configure` for configuration only or `implement` when coding is necessary |
+| Sources and fit | Reference to actual research evidence, official documentation or repository links, verified version, maintenance, license, platform compatibility, cost and limitations |
+| Implementation boundary | Approved modules, files, interfaces, tests and dependency additions or removals. Explain the remaining custom work. Limit it to missing business behavior, necessary integration and TiyLoop UI |
+| Removals and retention | Old code, entry points, dependencies, settings and obsolete tests to remove. Identify behavior tests to preserve. Explicitly record when nothing needs replacing |
+| Verification and exceptions | Normal, boundary, failure and regression checks, risks, rollback and security exception issue IDs. Read approval state from existing decision records |
+
+**Validation options.** Start with LoopForge artifact declarations and required fields. Measure existing routing coverage. If structural validation is missing, evaluate the [Go JSON Schema library](https://github.com/santhosh-tekuri/jsonschema) first ([v6.0.3](https://pkg.go.dev/github.com/santhosh-tekuri/jsonschema/v6@v6.0.3), Apache-2.0, Draft 2020-12). It remains a candidate and has not been added. Structural checks cover types, required fields and conditional constraints. Design and independent review must judge whether the evidence supports the choice and whether cleanup is complete.
+
+## Three enforcement points
+
+| Point | Check and action | Required counterexample |
+| --- | --- | --- |
+| 1. LOOP dependencies and branches | Check between design and development. Require exactly one valid route. Only `implement` may enter development. Other routes pin existing capability or configuration and continue through review and testing. Stop on missing, conflicting or unknown choices | Development stays blocked if design is removed, the route is missing or the default is misconfigured |
+| 2. Active design artifact | Retrieve the artifact and sources from the current valid design attempt. Check the table above, research records and requirement revision. Record artifact ID and digest. Exclude artifacts superseded by rework or belonging to another task | Empty links, links without actual research, wrong baseline, outdated revision or revoked artifact all return to design |
+| 3. Dispatch and claim | Before creating or dispatching a development task, check current platform revisions, rules, design digest, service, permitted dependencies, exception approvals and active attempts. Recheck versions and execution identity at claim. Stop stale work. Apply the same checks to retry, resume and manual advancement | Invalidation before dispatch creates no new development task. A change while queued allows no valid claim or development process. Reconcile an unresolved attempt first |
+
+Use [existing conditional routing](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/sop-conditional-routing.md) first. Generate a route in a run-scoped check to avoid ambiguous repository script outputs. Select development only after every check completes. Never make development a default or unconditional successor. Verify skipped branches when reuse and implementation rejoin. Require both review and tests. T04, T06 and T10 must exercise the configuration and counterexamples.
+
+**Manual advancement.** The [run API](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md) allows `/pass` for some failed scripts. The [pinned implementation](https://github.com/TiyXR/LoopForge/blob/b9d34b996396cbbb52f75405a8649d97436c4d59/internal/engine/run_ops.go#L241-L325) rejects a conditional node without a route decision. Test absent and stale routes, passing after pause or failure, and retries separately. Retain original exit status, manual action and final decision. If configuration still permits bypass, capture the minimal counterexample, add the missing business check at the existing dispatch point and retest. Avoid hiding controls or creating a separate rule management system.
+
+## Ownership of rules
+
+| Constraint | Enforcement | Evidence |
+| --- | --- | --- |
+| Open-source reuse, responsibilities, quality and cleanup | Parent and fork `AGENTS.md`, project Rules, design and independent review | Effective instructions, research records, actual diff and review |
+| Revisions, scope, dependencies and clearance | Workflow conditions, design artifacts and necessary business checks | Current revision, artifact digest, actual dependency and candidate comparison, reasons for refusal |
+| Writes, identity and isolation | Existing Git, Runner, official sandbox and platform account permissions | Identity, permissions, allowed and denied operations and file digests |
+| Serious security exceptions and product direction | Existing issues and human approval nodes | Specific issue, reviewer, approver, timestamp, scope and candidate |
+
+The shared rule source is parent commit `b241670721d1fba6b93ef5eabba56883e27e344f`. Follow [rule synchronization](../fork.md). Verify active common provisions and versions in the parent, fork and all five templates while preserving repository-specific engineering conventions. Use clean sessions for both repositories and templates on first integration, rule changes and upstream merges. Correct missing, stale or conflicting instructions and retest before resuming. P04 covers deeper tests of filtering, user corrections and recovery from drift.
+
+When a technology choice or scope changes during implementation, stop affected work immediately and return the counterexample. Compare actual files and dependencies with approved changes and removals at commit and review. Unapproved changes block acceptance. Manual advancement leaves real failed test and CI results unchanged.
+
+## Approval in a single-operator environment
+
+The user retains the administrator identity. Use separate ordinary developer and reviewer test identities. Record actual actors and roles. Verify platform accounts, model login and independent sessions separately. A single operator can exercise the workflow using test identities. This cannot establish that multiple humans reviewed a change. [Existing approval checks](https://github.com/TiyXR/LoopForge/blob/b9d34b996396cbbb52f75405a8649d97436c4d59/internal/httpapi/project_write_access.go#L243-L260) allow administrators in some cases. Test named approvers, self-approval and administrator paths. General admin privileges cannot replace independent review.
+
+1. **Before development.** Use infrastructure or mature components first. Adjust requirements where appropriate. Only for a serious unresolved issue, record impact, evidence, gaps, minimal change, retest and rollback. Require independent review and the user's explicit administrator approval of that issue's development scope before work starts. Review any scope expansion again.
+2. **Before clearance.** Match the issue, scope, actual candidate SHA, retest and independent review. Require explicit administrator clearance per issue and candidate before merging or enabling. A candidate change invalidates prior clearance. Repeat the relevant review, retest and approval.
+3. **P03 exercise.** Use fictional `SEC-001` and `SEC-002`. Review and approve development only for the first. Verify the second remains blocked. Omit retest, independent review and clearance one at a time and deny each attempt. With all evidence, only the original candidate for the first issue can reach simulated clearance. Change the commit and confirm invalidation. Do not implement real security code or perform a real release.
+
+Pending or rejected decisions, developer self-approval, failed retests and uncertain evidence block clearance. Simulated approvals apply only to the exercise. No exception approval authorizes pushing, publishing or customer installation.

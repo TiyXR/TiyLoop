@@ -1,0 +1,73 @@
+# Five roles, handoffs and rework
+
+[P03 plan](README.md) · [Windows Runner](windows-runner.md) · [Design checks](design-gate.md) · [Acceptance](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p03/roles.md)
+
+The controller tracks the business goal, active revision, dependencies and acceptance state. Configure five private project roles through the LoopForge [role and rule APIs](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/registry.md). Each role has distinct instructions, applicable rules, inputs, capabilities, outputs and execution records. The names below guide T05. Record actual role IDs, versions and artifact IDs during verification.
+
+## One requirement through the workflow
+
+```mermaid
+flowchart TD
+    U[Current requirement] --> A[Analysis]
+    A --> B[Design and online research]
+    B --> G{Design checks}
+    G -->|Missing or stale| B
+    G -->|Serious security exception| H[Independent review and admin approval per issue]
+    H -->|Recheck after approval| G
+    G -->|Code needed and prerequisites met| C[Development]
+    C -->|New dependency or unsuitable choice| B
+    G -->|Reuse or configuration| K[Use existing capability or configuration]
+    K --> V[Pin candidate and evidence]
+    C --> V
+    V --> R[Independent review]
+    V --> T[Testing]
+    R --> J{Acceptance}
+    T --> J
+    J -->|Implementation defect| C
+    J -->|Design issue| B
+    J -->|Goal changed| A
+    J -->|All conditions met| M[Await human confirmation]
+```
+
+Return arrows indicate who handles rework. Use existing rejection, rework and retry mechanisms and avoid automatic loops. Recheck design validity on every entry into development. Pending or rejected exceptions remain blocked. A valid development approval satisfies only the corresponding prerequisite. Exception clearance requires a second decision per issue. Review and testing depend on the same candidate. Initially run them serially on Windows A and require both before combining results.
+
+## Role definitions
+
+| Role | Instructions | Inputs and access on demand | Required result |
+| --- | --- | --- | --- |
+| Analysis | Identify the user outcome, goals, exclusions, acceptance criteria and open questions. Split cross-service work into linked tasks. Ask the user to resolve major business decisions | Original requirement and corrections, business documents, relevant interfaces and read-only code as needed | `requirement.json` and a brief summary with ID, revision, baseline, one service, permitted material, exclusions and observable criteria |
+| Design | Check existing capabilities and perform real online research. Choose reuse, configuration or development. Specify removals and tests. Block if evidence is missing | Current requirement, service contracts, existing configuration and dependencies. Read-only source and public research | `design.json` with supporting design notes, sources, trade-offs, approved scope, validation and cleanup. See [design artifacts](design-gate.md) |
+| Development | Implement only approved changes. Keep modules focused and remove replaced paths. Choose local functions, names, test organization and use of approved dependencies | Current requirement and valid design, necessary interfaces, relevant source and concrete counterexamples. Sole role with scoped business source write access | `change.json` with candidate SHA, actual file and dependency changes, removals, local test results, risks and open items |
+| Independent review | In a new session check behavior, design compliance, reuse, code quality, scope, cleanup, security principles and test effectiveness | Read only the active requirement, design, baseline, candidate, actual diff, necessary code and test evidence. Exclude the developer's full conversation | `review.json` bound to the candidate with verdict, blockers, file locations, impact, evidence and return target. Log unrelated issues separately. Leave fixes to development |
+| Testing | Derive normal, negative, boundary and regression cases independently from the criteria. Reproduce review defects and check real results | Read-only business source on the same candidate. Use existing test commands, available CI and approved temporary test data | `test-report.json` mapping each criterion to a command or job, exit status, expectation, observation, verdict and minimal counterexample. List skipped and untested cases |
+
+Analysis and design may update their own deliverables. Review and testing report findings. No role may change its own authority, edit approval rules, act as the administrator, merge the target branch or push or release without authorization. Track the platform actor separately from the Codex sign-in.
+
+## Protecting agent focus
+
+The [upstream prompt builder](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/prompt.go#L119-L146) includes nonempty outputs from direct predecessors and can expand explicit node and artifact references. Check shared Run input, role instructions, predecessor outputs and artifact placeholders together.
+
+| Channel | Content |
+| --- | --- |
+| Shared brief | Goal, exclusions, current revision, baseline, service, rule revision, scope and acceptance IDs. State which earlier requirement each correction supersedes |
+| Direct node output | Conclusion, next action, constraints, essential references and open issues. About 500–1500 Chinese characters is an initial guide. Shorter or longer handoffs are fine. Keep all necessary conditions |
+| Artifacts on demand | Full research, detailed design, diffs, long logs, approvals and historical failures. Fetch relevant sections by ID. Avoid unconditional expansion of entire documents |
+| Separate records | Unrelated defects, superseded requests and conversations outside the current role. Exclude them from active instructions |
+
+A possible design handoff follows. The actual selection must use evidence from the current investigation.
+
+> P03-DEMO-001, revision 3. Change only inventory import and its tests. Reuse the selected CSV parser, validate required fields and remove the previous comma splitting. Preserve tests for Chinese text, quoted fields and invalid input. Consult the current design artifact. Return to design before introducing a dependency.
+
+Any role may search public resources at any time. Keep credentials, private source and customer data out of queries. Assign one observer per wait. Record event source, task and attempt, deadline, cancellation and backoff. When events are unavailable, cap combined checks per target at one every 5 seconds locally, 30 seconds remotely or 60 seconds for long builds. Apply the strictest limit. Double delays on unchanged state or errors up to 5 minutes and respect stricter service limits. Confirm terminal state under the [waiting rules](../../../agents/service-scope.md). Never redispatch on timeout.
+
+## Returns and invalidation
+
+| Trigger | Owner and scope of rework |
+| --- | --- |
+| The user changes the goal or business boundary | Analysis revises the requirement and marks superseded details. Hold affected downstream work until design is renewed |
+| A new dependency, technology change, cross-service contract change, scope expansion or new infrastructure | Development stops affected changes and returns the counterexample. Design researches and decides again. Analysis splits cross-service work. Exclude unapproved changes from the candidate |
+| A defect or failing test | Return only reproducible input, expected and actual behavior, location and necessary logs. Return to development if the design is still valid. Repeat review and tests on a new candidate. Old clearance expires |
+| Environment interruption only | Check whether the original node and processes have stopped. With unchanged candidate and prerequisites resume only affected nodes. Keep both the original failure and new attempt |
+| Repeated failure or drift | Stop the current approach. The controller examines the minimal counterexample. Start a new session with the latest brief. Return to design or ask for clarification when needed. Stop when the goal is met |
+
+For reuse or configuration only, skip coding. Pin the current baseline and configuration revision, diff and digest. Retain review, actual testing and confirmation. Avoid empty commits. When configuration changes tracked files, require design to identify the scope first and an authorized change step to produce a verifiable candidate.

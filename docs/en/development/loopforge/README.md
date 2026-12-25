@@ -10,6 +10,7 @@
 | How to prepare the Kylin and Windows environment | [Deployment](deployment.md) |
 | How to deliver the first offline package, assign tasks and decide acceptance | [P01 plan](p01/README.md) · [17 checks](p01/acceptance.md) |
 | How to support Windows execution and reuse Codex sign-in | [P02 plan](p02/README.md) · [Port](p02/windows-runner.md) · [Login](p02/codex-login.md) · [18 checks](p02/acceptance.md) |
+| How to validate designs before coding and coordinate five roles | [P03 plan](p03/README.md) · [Roles](p03/roles.md) · [Design checks](p03/design-gate.md) · [24 checks](p03/acceptance.md) |
 | When the platform can develop TiyLoop | [P01–P10 validation and acceptance](acceptance.md) |
 
 ## Product scope

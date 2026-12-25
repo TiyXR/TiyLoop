@@ -10,6 +10,7 @@
 | 如何在麒麟和 Windows 上验证实际运行环境 | [部署方案](deployment.md) |
 | 如何交付第一个离线包、分配任务和判定通过 | [P01 计划](p01/README.md) · [17 项验收](p01/acceptance.md) |
 | 如何适配 Windows 执行机并复用 Codex 登录 | [P02 方案](p02/README.md) · [移植](p02/windows-runner.md) · [登录](p02/codex-login.md) · [18 项验收](p02/acceptance.md) |
+| 如何在编码前核实设计并安排五个角色协作 | [P03 计划](p03/README.md) · [角色](p03/roles.md) · [设计检查](p03/design-gate.md) · [24 项验收](p03/acceptance.md) |
 | 如何判断可以用它开发 TiyLoop | [P01–P10 验证计划和验收标准](acceptance.md) |
 
 ## 产品范围

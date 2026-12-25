@@ -37,6 +37,8 @@ Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.m
 
 ### P03　Five roles and prerequisites for development
 
+**All five decisions are approved. Validation has yet to start.** Follow the [twelve P03 tasks](p03/README.md) for [Windows Runner changes](p03/windows-runner.md), [role collaboration](p03/roles.md) and [design prerequisites](p03/design-gate.md). The four scenarios below expand into [24 checks](p03/acceptance.md). P04 requires every check to pass and independent review to complete.
+
 Connect an authorized repository in the workspace and select a template with analysis, design, development, independent review and testing. Each role has its own prompt, rules, inputs, outputs and execution record. Exercise [design decisions and security exceptions](../../agents/service-scope.md) on a small task. Configure and test the development node's dependency on the current design artifact.
 
 | Scenario | Required observation |

@@ -60,6 +60,7 @@
 - 升级前核对随包提供的[迁移清单](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/deployment.md#which-migrations-an-upgrade-needs)，保留上一已验证版本的本地包、配置及数据库版本。暂停派发，确认恢复条件，用新包离线更新。复查项目、账号、角色及历史。回退先核实数据兼容性。不可逆迁移缺少获准的数据库恢复路径时不升级。升级及回退须另行实测。
 - 运行异常先查原 Run、Runner、进程和 CI 状态。无法确认退出时暂停该任务，禁止直接重派。平台 socket 可以控制同一 Docker daemon 的其他资源，Compose 项目名只区分资源。仅限可信团队，不能满足现场边界时调整部署环境。
 - P02 在 Windows 用户会话中启动[原生个人 Runner](p02/windows-runner.md)，沿用 SSH 回环转发连接麒麟。通过[本机登录路径](p02/codex-login.md)调用模型。优先复用[上游机器登录](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/conversation-native-cli.md#L27-L31)与[续期机制](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/runner-login-refresh.md)。Windows 负责模型连接，平台保持本地部署。禁止跨机复制个人凭据或以 API Key 代替登录验收。
+- P03 计划复用同一麒麟开发栈和 Windows A，以独立会话串行验证五个角色。在原工作区验证本地任务分支、按角色读写、搜索、清理与回退。具体部署和停止条件见 [Windows Runner 通用化](p03/windows-runner.md)。
 - P06 由现有本地 CI 调用自有 Windows Runner 及 .NET、Visual Studio、Unreal Engine 工具链。按标签核对机器、提交和真实作业结果。受管产品的源码、测试、日志和制品留在本地。
 
 ---

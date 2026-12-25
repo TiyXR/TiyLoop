@@ -18,6 +18,7 @@ TiyLoop 面向中小软件团队，支持自托管。团队从一条客户反馈
 | [部署方案](docs/zh-CN/development/loopforge/deployment.md) | 工作台、Codex 和 Windows 原生构建运行在哪里？ |
 | [P01 实施计划](docs/zh-CN/development/loopforge/p01/README.md) · [17 项验收](docs/zh-CN/development/loopforge/p01/acceptance.md) | 如何把团队 Fork 部署到本地并验证不依赖 GitHub？ |
 | [P02 技术方案](docs/zh-CN/development/loopforge/p02/README.md) · [18 项验收](docs/zh-CN/development/loopforge/p02/acceptance.md) | 如何通过 Windows 原生 Runner 复用本机 Codex 登录？ |
+| [P03 方案](docs/zh-CN/development/loopforge/p03/README.md) · [24 项验收](docs/zh-CN/development/loopforge/p03/acceptance.md) | 如何让五个 Agent 协作，并在设计失效时阻止开发？ |
 | [P01–P10 验证计划与验收标准](docs/zh-CN/development/loopforge/acceptance.md) | 何时可以用这套平台开发 TiyLoop 自身？ |
 
 [全部设计文档](docs/zh-CN/README.md) · [开发规则](AGENTS.md)

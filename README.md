@@ -18,6 +18,7 @@ TiyLoop is a self-hosted AI software delivery platform for small and midsize tea
 | [Deployment](docs/en/development/loopforge/deployment.md) | Where will the platform, Codex and native Windows builds run? |
 | [P01 implementation plan](docs/en/development/loopforge/p01/README.md) · [17 checks](docs/en/development/loopforge/p01/acceptance.md) | How do we turn our fork into a working local deployment and prove independence from GitHub? |
 | [P02 technical plan](docs/en/development/loopforge/p02/README.md) · [18 checks](docs/en/development/loopforge/p02/acceptance.md) | How will a native Windows Runner reuse a local Codex sign-in? |
+| [P03 plan](docs/en/development/loopforge/p03/README.md) · [24 checks](docs/en/development/loopforge/p03/acceptance.md) | How will five agents collaborate and keep development blocked when a design is invalid? |
 | [P01–P10](docs/en/development/loopforge/acceptance.md) | What must pass before using this platform to develop TiyLoop? |
 
 [All design documents](docs/en/README.md) · [Contributor rules](AGENTS.md)

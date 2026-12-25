@@ -21,6 +21,14 @@
 - [本机账号登录、模型发现与真实调用](development/loopforge/p02/codex-login.md)
 - [P02-01 至 P02-18 验收条件与证据](development/loopforge/p02/acceptance.md)
 
+## P03 · 五个 Agent 协作与设计先行
+
+- [五项决定、技术方案与十二个任务](development/loopforge/p03/README.md)
+- [Windows Runner 通用化、工作区与部署](development/loopforge/p03/windows-runner.md)
+- [五个角色、注意力、交接与退回](development/loopforge/p03/roles.md)
+- [设计产物、派发条件、规则与逐项审批](development/loopforge/p03/design-gate.md)
+- [P03-01 至 P03-24 验收条件与证据](development/loopforge/p03/acceptance.md)
+
 ## 验证与开发
 
 - [麒麟 Linux、Rootless Docker、Codex 与 Windows CI 部署](development/loopforge/deployment.md)
