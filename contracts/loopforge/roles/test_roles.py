@@ -9,7 +9,8 @@ import unittest
 HERE = Path(__file__).parent
 SOURCE = "b241670721d1fba6b93ef5eabba56883e27e344f"
 # Pin the approved v1 text independently of its editable version line.
-RULE_V1_SHA256 = "97587e8f4cf8858a394d3f7e6f2f99c7dfb8183ccf014e631325ab4fb3dfaca6"
+RULE_V1_SHA256 = "d04595164c1d1b1264f3ade40d687b959b6477dfc1b6fb3bf4c43c919b4c307d"
+PROMPTS_V1_SHA256 = "2792ffb02382e0abcdbaac7481769f4303d4f272e9e0bae316708874eb74813e"
 OUTPUTS = {
     "requirements": "requirement",
     "design": "design",
@@ -68,6 +69,9 @@ class RoleContracts(unittest.TestCase):
         self.assertEqual(rule["content"].splitlines()[0], f"TiyLoop 共同规则 v1 · {SOURCE}")
         self.assertEqual(hashlib.sha256(rule["content"].encode("utf-8")).hexdigest(), RULE_V1_SHA256)
         self.assertEqual(rule["content"].count("submit_gate_result"), 1)
+        prompts = {a["id"]: a["prompt"] for a in self.registry["agents"]}
+        text = json.dumps(prompts, sort_keys=True, ensure_ascii=False)
+        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), PROMPTS_V1_SHA256)
         for agent in self.registry["agents"]:
             self.assertEqual(agent["rules"], [rule["id"]])
             self.assertIn(f"共同规则 v1（{SOURCE}）", agent["prompt"])
@@ -112,7 +116,9 @@ class RoleContracts(unittest.TestCase):
         self.assertEqual(design["decision"], {
             "type": ["string", "null"], "enum": ["reuse", "configure", "implement", None]
         })
-        self.assertIn("url", design["sources"]["items"]["required"])
+        source = design["sources"]["items"]
+        self.assertIn("url", source["required"])
+        self.assertEqual(source["properties"]["url"], {"type": "string"})
         for key in ("searchQueries", "allowedFiles", "dependencies", "removeDependencies", "exceptionIds"):
             self.assertEqual(design[key], {"type": "array", "items": {"type": "string"}})
         self.assertEqual(self.fields["development"]["candidateSha"]["type"], ["string", "null"])
