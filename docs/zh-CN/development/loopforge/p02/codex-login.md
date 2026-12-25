@@ -20,7 +20,7 @@
 
 ## T05 阶段结果
 
-2026-12-25，Fork `26370068ac` 在同一 Windows 用户下复用了 CLI 0.179.0 的文件式 ChatGPT 登录。首版 `822d15ff` 误拒官方配置中的 `model_provider: null`。按[官方配置协议](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts)区分默认值、缺失和空字符串，再用 [modelProvider/list](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#L1104-L1139) 核实生效的提供方和地址。测试未修改个人配置。
+2026-12-25，Fork `26370068ac` 在同一 Windows 用户下复用了 CLI 0.179.0 的文件式 ChatGPT 登录。首版 `822d15ff` 误拒官方配置中的 `model_provider: null`。按[官方配置协议](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts)区分默认值、缺失和空字符串，再用 [modelProvider/list](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#model-provider-configuration) 核实生效的提供方和地址。测试未修改个人配置。
 
 - 麒麟平台的机主接口、Runner 与独立 CLI 核对了账号和工作区别名、9 个可见模型和目标型号的 6 个推理档位。探测后仅开放目录能力。超时离线后目录和身份失效，同一机器重连需重新探测。
 - 受控续期和身份切换测试通过。Windows 普通用户因错误 1314 跳过的 4 个文件符号链接场景在麒麟复验通过。未观察到真实续期，未调用模型。待 T06 冻结制品后复核，真实调用前单独确认范围。
