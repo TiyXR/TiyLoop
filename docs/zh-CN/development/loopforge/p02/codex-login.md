@@ -45,6 +45,12 @@
 - 有同线程 token 用量，但执行端单次 `account/usage/read` 及原 CLI 约 41 秒后的独立核对均为 `threadUsage=null`。当前认证不在[客户端的线程用量支持范围](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/protocol/src/account.rs#L70-L84)。[App Server](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/request_processors/account_processor.rs#L1353-L1435) 会将多种状态转为空值。不能倒推具体 HTTP 响应、费用或实际模型。平台终态为失败。
 - [个人任务分析](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/analytics/tasks.rs#L40-L109)与[按线程查询](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/common.rs)走不同接口。前者从本地会话列表发现任务。未扫描个人会话、转发凭据或直连内部服务。无可验证的同线程来源时继续阻塞，避免按原条件重复调用模型。
 
+## 第四轮的单线程补查
+
+2026-12-25，在独立临时目录构建 [Codex 0.179.0 的 Rust 客户端](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/Cargo.toml)。用[官方登录组件](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/login/src/auth/manager.rs)限定本机原 ChatGPT 身份。约在第四轮结束 32 分钟后，调用一次 [`get_task_usage`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/src/client/task_usage.rs#L12-L137)，仅传该根线程，后代列表为空。未枚举其他会话，未启动模型。查询前后账号、工作区别名和原登录文件元数据一致。
+
+返回唯一匹配行，状态为 `unavailable`，来源为 `unknown`，分组为空，无数据时间。只能确认同线程查询已返回，无法从中验证实际模型、推理档位或费用。历史 Run 仍为失败，10、11、16 仍为 `BLOCKED`。未将此组件接入 Runner。专用源码、工具链、缓存与程序均已清理，脱敏结果仅存本机。
+
 ## 登录兼容与异常
 
 | 情形 | 现场处理 |

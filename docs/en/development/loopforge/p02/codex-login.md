@@ -45,6 +45,12 @@ On 2026-12-25 Fork `26370068ac` reused the same Windows user's file-backed ChatG
 - Token counts were present for this thread. A single `account/usage/read` by the executor and an independent check from the original CLI about 41 seconds later both returned `threadUsage=null`. The current sign-in falls outside the [client support list for thread usage](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/protocol/src/account.rs#L70-L84). [App Server](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/request_processors/account_processor.rs#L1353-L1435) maps several responses to null. The HTTP status, cost and actual model remain unknown. The platform marked the run failed.
 - [Personal task analytics](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/analytics/tasks.rs#L40-L109) and [thread queries](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/common.rs) use separate interfaces. The former discovers tasks from local chat lists. No personal chats were scanned, credentials forwarded or private endpoints called directly. Keep the check blocked without a verifiable source for the same thread. Avoid repeating model calls under identical conditions.
 
+## Fourth-run follow-up for one thread
+
+On 2026-12-25 the team built the [Codex 0.179.0 Rust client](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/Cargo.toml) in a temporary directory. The [official login component](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/login/src/auth/manager.rs) selected the original local ChatGPT identity. About 32 minutes after the fourth run ended, a single [`get_task_usage` call](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/backend-client/src/client/task_usage.rs#L12-L137) specified only its root thread with no descendants. The check listed no other chats and started no model turn. Account and workspace aliases and the original login file metadata matched before and after the check.
+
+The one matching row had status `unavailable`, source `unknown`, no groups and no data timestamp. The response identifies the thread but cannot establish the actual model, reasoning effort or cost. The historical run remains failed and checks 10, 11 and 16 remain `BLOCKED`. The Runner did not adopt this component. Cleanup removed the temporary sources, toolchain, caches and executable. Redacted results stay on the local machine.
+
 ## Login compatibility and failure handling
 
 | Situation | Response |
