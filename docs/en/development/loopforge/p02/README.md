@@ -2,7 +2,7 @@
 
 [Architecture](../README.md) · [Validation plan](../acceptance.md) · [Windows port](windows-runner.md) · [Login reuse](codex-login.md) · [18 checks](acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/README.md)
 
-**T01–T04 interim checks are complete. The user approved the [community port](windows-runner.md) and a revised limit of 12 person-days to continue with T05.** P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
+**T01–T05 passed interim checks. T06 workbench integration is underway.** The user approved the [community port](windows-runner.md) and the 12 person-day limit. P01 passed offline installation and model-free operation on Kylin. In P02 an operator selects a personal Windows machine and a model in the same workbench. Codex uses the existing ChatGPT sign-in on that machine to read fictional material and return an independently verifiable answer. The operator retains access to their usual Codex client.
 
 ## Five decisions
 

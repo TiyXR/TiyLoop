@@ -13,10 +13,17 @@
 ## 从绑定到回查
 
 1. 操作者在工作台绑定自己的 Windows 机器，在 Codex 行选择「账号登录」。核对该机器所有者与任务执行身份。上游[按用户选择认证来源](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/domain/runner.go#L514-L532)，共享机器和他人发起场景不纳入首轮。禁用自动分配，不使用[可回退到 Key 的定时任务](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/httpapi/schedule_runner_login_test.go#L197-L223)。
-2. 复用上游本地标准输入输出会话，依次执行 `initialize`、`initialized`、`account/read`（`refreshToken=false`）、`model/list`。对照预期账号和工作区，只在本机形成脱敏别名。上游发现逻辑检查账号非空，模型列表本身没有身份证明能力。身份无法核对时停止。不要将完整账号响应或邮箱传入任务。
+2. 复用上游本地标准输入输出会话，依次执行 `initialize`、`initialized`、`config/read`、`modelProvider/list`、`account/read`（`refreshToken=false`）、分页 `model/list`，最后再读一次账号。对照预期账号和工作区，只在本机形成脱敏别名。上游发现逻辑检查账号非空，模型列表本身没有身份证明能力。身份无法核对时停止。不要将完整账号响应或邮箱传入任务。
 3. 显式选择可用模型 ID 及该模型支持的推理设置。核对机器认证模式 `authMode=local` 和[实际领取任务](https://github.com/Tencent/LoopForge/blob/v0.4.6/internal/engine/runner_dispatch.go#L215-L237)的 `credentialSource=local`，避免将个人 Key 模式 `personal` 误判为账号登录。冻结任务修订、机器 ID、账号与工作区别名、认证来源、模型、CLI 版本和材料范围。领取后复核，遇到账号变化、列表缺项或能力失效，终止该次尝试并显示原因。不得使用默认模型兜底。检查个人配置、环境变量与提供方覆盖项是否可能改变来源，只记录命中类别。
 4. 经确认后，从工作台发起[虚构任务](acceptance.md)。Runner 用独立任务目录和官方只读沙箱运行。保留必要的 CLI 事件、退出码、用量与结果。机器页的「测试」也可能发出真实模型请求，须计入本次调用范围，不能替代正式 Run。
 5. 用 Run ID 串联节点、Runner 任务 ID、实际机器、CLI 会话与结果。核对同一次调用的实际模型标识和登录来源，结束后再查原客户端登录状态与别名。界面选择、请求参数、模型自述或非零用量单独均不足。若事件未提供实际模型，先查同一会话的官方运行记录或服务侧可用记录。缺证标为 `BLOCKED`，不得反推或补造。
+
+## T05 阶段结果
+
+2026-12-25，Fork `26370068ac` 在同一 Windows 用户下复用了 CLI 0.179.0 的文件式 ChatGPT 登录。首版 `822d15ff` 误拒官方配置中的 `model_provider: null`。按[官方配置协议](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/schema/typescript/v2/Config.ts)区分默认值、缺失和空字符串，再用 [modelProvider/list](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#L1104-L1139) 核实生效的提供方和地址。测试未修改个人配置。
+
+- 麒麟平台的机主接口、Runner 与独立 CLI 核对了账号和工作区别名、9 个可见模型和目标型号的 6 个推理档位。探测后仅开放目录能力。超时离线后目录和身份失效，同一机器重连需重新探测。
+- 受控续期和身份切换测试通过。Windows 普通用户因错误 1314 跳过的 4 个文件符号链接场景在麒麟复验通过。未观察到真实续期，未调用模型。待 T06 冻结制品后复核，真实调用前单独确认范围。
 
 ## 登录兼容与异常
 
