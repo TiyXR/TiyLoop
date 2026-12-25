@@ -2,7 +2,7 @@
 
 [Architecture](README.md) · [Deployment](deployment.md) · [简体中文](../../../zh-CN/development/loopforge/acceptance.md)
 
-**P01 passed. The P02 plan is approved. P02–P10 remain `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
+**P01 passed. P02 is underway. P03–P10 remain `NOT_RUN`.** Evaluate a pinned TiyLoop fork and its infrastructure. Upstream demos, previous system results, mock APIs and planned steps cannot establish acceptance.
 
 ## Order and decisions
 
@@ -27,7 +27,7 @@ Follow the [eight P01 tasks](p01/README.md) to fork publicly, pin the submodule,
 
 ### P02　Personal Windows Runner and real Codex
 
-Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.md) and [local login reuse](p02/codex-login.md). Compile in T01. If the minimum estimate exceeds 10 person-days in total, pause for the user's decision.
+Follow [ten P02 tasks](p02/README.md) for the [native port](p02/windows-runner.md) and [local login reuse](p02/codex-login.md). Compile in T01, re-estimate after T04 and, if the total exceeds 11 person-days, pause for the user's decision.
 
 **Pass when** the same candidate passes [P02-01 through P02-18](p02/acceptance.md). Manually select a Windows personal machine and model in the workbench. Read a file and answer through an existing ChatGPT sign-in. Verify actual attribution and failures. Require no silent fallback, preserved personal login and passing Linux regression.
 

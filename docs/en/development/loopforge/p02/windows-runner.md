@@ -4,6 +4,14 @@
 
 **Deliver** an `agentflow-runner.exe` for the current Windows user session and a compatible Linux platform. The first Windows x64 build advertises only verified Codex capabilities. Preserve existing Linux behavior. Reuse upstream arguments, protocols, task identifiers and events where possible.
 
+## T01 findings and user decision
+
+The Linux Runner built on Tencent v0.4.6. The Windows build failed on file locks, links and metadata. Reuse [Jian-debug’s Windows changes](https://github.com/Jian-debug/LoopForge/commit/b18ce22e06fb9378ab7750258f3da02d23e97f58), which [integrate three community proposals](https://github.com/Jian-debug/LoopForge/commit/ccdcfcc1081c57666f465ba3115ebf7bfa7010fb) and [incorporate Tencent v0.4.6](https://github.com/Jian-debug/LoopForge/commit/d0fb99949e408bc2c497d6c94864ac0aaf0176e1). Retain the team fork, [license](https://github.com/Jian-debug/LoopForge/blob/b18ce22e06fb9378ab7750258f3da02d23e97f58/LICENSE) and attribution.
+
+- A Go 1.26.12 overlay of the same 50 paths compiled both amd64 targets. Startup, binding, sign-in, permissions and regression checks remain pending. Port only the necessary process, file, lock, Gate and login persistence changes with their tests. Preserve the existing task event protocol. Exclude Codeup, generic direct execution, extra shell entry points, installers and community workflows.
+- The built-in MXC read-only profile could read two synthetic markers outside the workspace. A [named permission profile](https://learn.chatgpt.com/docs/permissions) with just minimal system and task directory reads allowed the fixture read and denied both marker reads and writes. Repeat this in the Runner and prevent fallback.
+- The design estimate of 85 hours includes one fix, retest and re-review cycle. Development paused at the original 10 person-day limit. The user approved this approach and **11 person-days (88 hours)** in total. Re-estimate at the end of T04. Keep all 18 checks and the existing real-call authorization boundary.
+
 ## T01 determines feasibility
 
 The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` based on Tencent [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6). Static traversal from `cmd/agentflow-runner` found roughly 293 non-test Go files and 66,000 lines in the internal dependency tree. Platform symbols or missing implementations affected 21 files. Including shell, path and permission assumptions brought the review scope to about 64 files. Compilation and execution determine the actual changes.
@@ -11,12 +19,12 @@ The design baseline is team fork `db16a44aef68706d9d7555306a5f1e723ecbcdca` base
 1. Pin both commits. Check the [upstream build targets](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63) and [Go dependencies](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod). Follow the [design rules](../../../agents/service-scope.md) to research upstream ports, versions, maintenance, licensing and limits online. Record adoption decisions, minimal changes, removals and retests.
 2. In the existing checkout, build `./cmd/agentflow-runner` for `windows/amd64` and `linux/amd64` with a toolchain matching `go.mod`. Record targets, dependencies, original errors and reproduction commands. Separate compiler blockers, runtime behavior and deferrable features. Record a missing toolchain as `BLOCKED`.
 3. On Windows check startup prerequisites, user identity, CLI discovery, sandbox availability, cancellation and local connectivity. If the baseline fails to build, record the blocker and independent probes. Complete the executable checks in T02. Cross-compilation alone cannot establish Windows behavior.
-4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Pause before T02 if the estimate exceeds 10 person-days. Apply the same rule to revised estimates. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
+4. Estimate cumulative effort for feasibility, implementation, integration, acceptance and fixes. List assumptions and risks. Re-estimate at the end of T04 and pause whenever the total estimate exceeds 11 person-days. Present reductions, waiting for upstream or separate Linux sign-in for a decision before changing course.
 
 | Cumulative scope | Estimate | Treatment |
 | --- | --- | --- |
 | Feasibility | 1–2 person-days | Included in the minimum |
-| Single-user Codex minimum | 6–10 person-days | P02 target |
+| Single-user Codex minimum | 6–10 person-days | Initial estimate, superseded by the T01 decision |
 | Everyday Git development workspace | 15–25 person-days | Assess later |
 | Full multi-CLI and terminal support | 35–60 person-days | Development unapproved |
 

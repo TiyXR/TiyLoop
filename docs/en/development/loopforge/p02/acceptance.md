@@ -2,7 +2,7 @@
 
 [Tasks](README.md) · [Port](windows-runner.md) · [Login](codex-login.md) · [Validation plan](../acceptance.md) · [简体中文](../../../../zh-CN/development/loopforge/p02/acceptance.md)
 
-**All 18 checks are `NOT_RUN`.** The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
+**P02-01 passed its initial review. Final acceptance of all 18 checks is pending.** The table defines expected behavior and minimum evidence. Require one candidate to meet every condition and pass independent review in T09. Keep actual results in a local acceptance report.
 
 ## Common fixture and observations
 
@@ -25,7 +25,7 @@ Start with model-free checks on fictional input. Before real calls, confirm the 
 
 | ID | Check | Action and expectation | Minimum evidence |
 | --- | --- | --- | --- |
-| P02-01 | Design and effort | Review open-source choices, compile both targets and list blockers and estimates. If over 10 person-days, pause until the user decides on scope | Sources, versions, licenses, build output, estimate and decision |
+| P02-01 | Design and effort | Review open-source choices, compile both targets and list blockers and estimates. Re-estimate after T04. Pause for a decision whenever total effort is forecast above 11 person-days | Sources, versions, licenses, build output, estimate and decision |
 | P02-02 | Common source | Build the Windows x64 EXE and Linux control from the frozen commit. Verify platform compatibility and startup on Windows without online GitHub installation | Both commits, gitlink, toolchain, digests and startup |
 | P02-03 | Binding and heartbeat | Bind a personal machine as the local user. Show correct OS, version and online state. Stop and reconnect under the same identity | Machine ID, binding and heartbeat timeline, reconnection |
 | P02-04 | Capability matching | Accept only verified Windows Codex work. Reject unknown capability and unsupported arbitrary scripts before spawning processes | Capabilities, dispatch decision and process observations |

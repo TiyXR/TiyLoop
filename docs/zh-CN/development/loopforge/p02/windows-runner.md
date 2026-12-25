@@ -4,6 +4,14 @@
 
 **交付目标**为可在当前 Windows 用户会话中运行的 `agentflow-runner.exe` 和与它兼容的 Linux 平台。Windows x64 首版只声明已验证的 Codex 能力。保留 Linux 现有路径，命令行参数、网络协议、任务标识和事件尽量沿用上游。
 
+## T01 结论与用户决定
+
+腾讯 v0.4.6 基线的 Linux Runner 编译通过，Windows 构建在文件锁、链接和元数据处失败。选用 [Jian-debug 的 Windows 适配](https://github.com/Jian-debug/LoopForge/commit/b18ce22e06fb9378ab7750258f3da02d23e97f58)。该分支[整合了三个社区提案](https://github.com/Jian-debug/LoopForge/commit/ccdcfcc1081c57666f465ba3115ebf7bfa7010fb)并[跟进腾讯 v0.4.6](https://github.com/Jian-debug/LoopForge/commit/d0fb99949e408bc2c497d6c94864ac0aaf0176e1)。保留原 Fork、[许可](https://github.com/Jian-debug/LoopForge/blob/b18ce22e06fb9378ab7750258f3da02d23e97f58/LICENSE)及来源记录。
+
+- 可行性试验使用 Go 1.26.12 临时映射同一组 50 个路径，Windows 和 Linux 的 amd64 Runner 均编译通过。实机启动、绑定、登录、权限与回归仍待分项验证。只移植需要的进程、文件、锁、Gate 和登录持久化适配及其测试。保留现有任务事件协议，排除 Codeup、通用直接执行、额外脚本入口、安装器和社区工作流。
+- 官方 MXC 的内置只读模式在探测中仍能读取工作区外的两个合成标记。使用[命名权限配置](https://learn.chatgpt.com/docs/permissions)限定最小系统路径和任务目录只读后，材料可读，外部标记和写入均被拒绝。实际 Runner 必须复验，禁止自动降级。
+- T01 估算累计 85 小时，含一次修复复测与重审。超过原 10 人日上限后已暂停。用户批准按上述方案继续，上限调至 **11 人日（88 小时）**，T04 结束重估。18 项验收与真实调用授权范围保持原约定。
+
 ## T01 先回答能否移植
 
 调研基线为腾讯 [v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 对应的团队 Fork `db16a44aef68706d9d7555306a5f1e723ecbcdca`。从 `cmd/agentflow-runner` 静态追踪项目内部依赖约 293 个非测试 Go 文件，约 6.6 万行。21 个文件命中平台相关符号或缺少 Windows 实现，扩大到 Shell、路径和权限后约 64 个文件需要检查。此为排查范围，实际差异以编译和运行结果为准。
@@ -11,12 +19,12 @@
 1. 锁定双仓提交，复查[上游构建目标](https://github.com/Tencent/LoopForge/blob/v0.4.6/scripts/build-binaries.sh#L60-L63)和 [Go 依赖](https://github.com/Tencent/LoopForge/blob/v0.4.6/go.mod)。按[设计规则](../../../agents/service-scope.md)联网核对上游是否已有移植、相关库版本、维护、许可及限制。记录采用或放弃的依据、最小修改位置、替换清单和复测项。
 2. 在现有检出内用匹配 `go.mod` 的工具链分别构建 `./cmd/agentflow-runner` 的 `windows/amd64` 和 `linux/amd64`。保留目标、依赖、原始错误及复现命令。根据编译器输出区分编译阻塞、运行语义差异和可延后能力。缺工具链记 `BLOCKED`。
 3. 在真实 Windows 上检查二进制启动条件、用户身份、CLI 发现、沙箱可用性、取消与本地连接。首轮未生成可执行文件时，记录阻断和独立探测结果，T02 补验。不得将跨编译成功当成 Windows 实测。
-4. 估算可行性、实现、集成、验收和修复的累计人日，列假设与风险。预计超过 10 人日时在 T02 前暂停，执行中上调超限时同样暂停。先提交减项、等待上游或 Linux 另行登录等选择，未经决定不改路线。
+4. 估算可行性、实现、集成、验收和修复的累计人日，列假设与风险。T04 结束重估。任何阶段预计累计超过 11 人日即暂停。先提交减项、等待上游或 Linux 另行登录等选择，未经决定不改路线。
 
 | 累计范围 | 讨论估算 | 处理 |
 | --- | --- | --- |
 | 可行性验证 | 1–2 人日 | 包含在最小版内 |
-| 单用户 Codex 最小版 | 6–10 人日 | P02 目标 |
+| 单用户 Codex 最小版 | 6–10 人日 | 原讨论估算，现以 T01 决定为准 |
 | 日常 Git 开发工作区 | 15–25 人日 | 后续另评 |
 | 多 CLI、终端等完整支持 | 35–60 人日 | 未批准开发 |
 
