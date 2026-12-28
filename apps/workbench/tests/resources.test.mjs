@@ -193,8 +193,9 @@ test('窄屏深色下选择目录，取消不写入，单盘不足可使用本�
   await button('保存设置').click()
   await button('返回').click()
   await machine('开发主机').click()
-  for (const width of [320, 390, 460, 500, 641, 920]) {
+  for (const width of [320, 390, 460, 500, 641, 901, 920, 960, 1100]) {
     await page.setViewportSize({ width, height: 760 })
+    if (width > 900) await page.locator('.sidebar').waitFor()
     assert.equal(await page.locator('main, .composer, .composer-actions').evaluateAll(
       nodes => nodes.some(el => el.scrollWidth > el.clientWidth + 1)), false, 'overflow at ' + width)
   }

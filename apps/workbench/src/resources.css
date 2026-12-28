@@ -1,3 +1,5 @@
+.composer { container-type: inline-size; }
+.composer-actions { flex-wrap: wrap; }
 .composer-actions .machine-pick { margin-left: auto; }
 .machine-pick svg:last-child { width: 14px; }
 .composer-actions .machine-pick + .primary { margin-left: 0; }
@@ -46,13 +48,13 @@
 .resources p.remaining { color: var(--good); margin-top: 10px; }
 .settings .capacity-note { color: var(--warning); margin-top: 12px; }
 .resource-actions { margin-top: 22px; justify-content: flex-end; }
-@media (max-width: 640px) {
+@container (max-width: 550px) {
+  .composer-actions .soft-btn:first-of-type span { display: none; }
   .composer-actions .machine-pick { font-size: 12px; padding: 5px 2px; gap: 3px; }
   .machine-pick svg:first-child { display: none; }
   .composer-actions .machine-pick + .primary { min-width: 96px; padding: 6px 8px; gap: 5px; }
 }
-@media (max-width: 465px) {
-  .composer-actions { flex-wrap: wrap; }
+@container (max-width: 405px) {
   .composer-actions .machine-pick { order: -1; flex-basis: 100%; justify-content: flex-start; }
   .composer-actions .machine-pick + .primary { margin-left: auto; }
 }
