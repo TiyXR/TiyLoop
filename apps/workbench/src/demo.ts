@@ -101,7 +101,16 @@ export function needsAction(task: Task) {
   return task.state === 'needsMachine' || task.state === 'failed' || isDelivery(task)
 }
 
+export function recheckReason(task: Task) {
+  if (!task.project || !task.startVersion || task.fix?.version) return ''
+  if (task.project.installations[0] !== task.startVersion) return '现场版本已变化'
+  const line = lineFor(task.product, task.startVersion)
+  return task.state === 'needsPatch' && currentRelease(task.product, line)?.version !== task.fix?.base
+    ? '版本有变化，需重新验证修复' : ''
+}
+
 export function canChooseRunner(task: Task) {
+  if (task.state === 'needsPatch') return !!recheckReason(task)
   return !task.fix?.version && ['failed', 'needsMachine', 'needsRepair'].includes(task.state)
 }
 
@@ -280,7 +289,7 @@ export function usePreview() {
   }
 
   function resume(task: Task, machine?: string) {
-    if (task.state !== 'needsMachine' && task.state !== 'failed') return
+    if (needsRunner(task) || (task.state !== 'needsMachine' && task.state !== 'failed')) return
     if (task.state === 'needsMachine') {
       if (!machine || !task.project?.machines.includes(machine)) return
       task.machine = machine

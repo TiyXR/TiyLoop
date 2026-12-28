@@ -65,6 +65,42 @@ test('失败后可在详情换本地执行机，保留原失败和现场目标�
   await details.getByText(/跨区域的库位/).waitFor()
 })
 
+test('同线先发了其他补丁，旧修复重新核对前须确认已变化的账号、目录和容量', async t => {
+  const { page, button, box, machine, pick, field, limit, close, row, drawer } = await setup(t)
+  const old = '批量导出盘点表时软件闪退'
+  const fresh = '批量导入时丢失数量'
+  await pick('开发主机').click()
+  await button('管理我的资源').click()
+  await machine('开发主机').click()
+  await field('AI 账号').selectOption('Codex · 测试')
+  await limit('D').fill('48')
+  await field('F 盘工作文件夹').selectOption('F:\\自动化测试')
+  await limit('F').fill('100')
+  await button('保存设置').click()
+  await close()
+  await row(old).getByRole('button', { name: '发布补丁 2.6.1.2' }).waitFor()
+  await pick('开发主机').click()
+  await machine('测试工作站').click()
+  await box('描述问题').fill(fresh)
+  await button('开始处理').click()
+  await page.clock.fastForward(2100)
+  await row(fresh).getByText('正在修复').waitFor()
+  await page.clock.fastForward(5100)
+  await row(fresh).getByRole('button', { name: '发布补丁 2.6.1.2' }).click()
+  await row(fresh).getByText('正在发布补丁').waitFor()
+  await page.clock.fastForward(1600)
+  await row(fresh).getByRole('button', { name: '更新并复测' }).waitFor()
+  assert.equal(await row(old).getByRole('button', { name: '重新核对' }).count(), 0)
+  await row(old).getByRole('button', { name: '选择本地执行机' }).click()
+  await machine('开发主机').click()
+  await row(old).getByRole('button', { name: '重新核对' }).waitFor()
+  await button('查看详情，' + old).click()
+  await drawer.getByText('Codex · 测试').waitFor()
+  await drawer.getByText('F:\\自动化测试 · 本盘上限 100 GB').waitFor()
+  await drawer.getByRole('button', { name: '重新核对' }).click()
+  await row(old).getByText('正在调查').waitFor()
+})
+
 test('从平台绑定个人执行机，修改默认、工作目录和账号不更改已有任务', async t => {
   const { page, button, box, drawer, machine, pick, field, limit, close, row } = await setup(t)
   const title = '增加保质期'
