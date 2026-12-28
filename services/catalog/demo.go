@@ -83,25 +83,13 @@ func NewDemoHandler(resolve ResolveCaller, lookup LookupProduct, fixture DemoFix
 }
 
 func (m DemoMachine) projected() ownedMachine {
-	state, reason := "blocked", ""
-	switch {
-	case !m.ProjectGranted:
-		reason = "project_not_granted"
-	case !m.Online:
-		reason = "offline"
-	case !m.DesktopReady:
-		reason = "desktop_unavailable"
-	case !m.AccountReady:
-		reason = "account_unavailable"
-	case !m.WorkspaceReady:
-		reason = "workspace_unavailable"
-	case !m.SingleDiskReady:
-		reason = "insufficient_space"
-	default:
-		state = "selectable"
+	checks := machineChecks{
+		shared:    knownCheck(m.ProjectGranted),
+		online:    knownCheck(m.Online),
+		desktop:   knownCheck(m.DesktopReady),
+		account:   knownCheck(m.AccountReady),
+		workspace: knownCheck(m.WorkspaceReady),
+		space:     knownCheck(m.SingleDiskReady),
 	}
-	return ownedMachine{
-		ownerID: m.OwnerID,
-		machine: machine{reference: reference{ID: m.ID, Name: m.Name}, State: state, Reason: reason},
-	}
+	return ownedMachine{ownerID: m.OwnerID, machine: checks.project(reference{ID: m.ID, Name: m.Name})}
 }

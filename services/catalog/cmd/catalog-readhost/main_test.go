@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,7 +91,7 @@ func readHostNativeFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		case "/api/runners?mine=1":
 			fmt.Fprint(w, `[{"id":"first-machine","name":"甲研发机","ownerUserId":11}]`)
 		case "/api/runners?projectId=dev":
-			fmt.Fprint(w, `[{"id":"first-machine","name":"甲研发机","ownerUserId":11,"status":"online","canUseInProject":true},{"id":"second-machine","name":"乙研发机","ownerUserId":22,"status":"online","canUseInProject":true}]`)
+			fmt.Fprint(w, `[{"id":"first-machine","name":"甲研发机","ownerUserId":11,"status":"online","os":"windows","canUseInProject":true,"runtimes":[{"provider":"terminal","status":"online","capabilities":["windows-direct-v1"]},{"provider":"windows-desktop","status":"online"},{"provider":"codex","status":"online","authMode":"local","capabilities":["non_interactive"]}]},{"id":"second-machine","name":"乙研发机","ownerUserId":22,"status":"online","canUseInProject":true}]`)
 		default:
 			t.Errorf("unexpected native path %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -202,6 +204,40 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 		}
 	case <-time.After(6 * time.Second):
 		t.Fatal("server did not shut down")
+	}
+}
+
+func TestReadHostUsesConfiguredReadinessFile(t *testing.T) {
+	native, _ := readHostNativeFixture(t)
+	path := filepath.Join(t.TempDir(), "readiness.json")
+	now := time.Now()
+	const scope = `"userId":11,"productId":"sample","projectId":"dev","runnerId":"first-machine","bindingRevision":"r1","directory":"C:/fixture/runs","volumeId":"volume","accountRef":"local-codex"`
+	snapshot := fmt.Sprintf(`{"binding":{%s,"quotaBytes":200,"budgetBytes":50},"facts":{%s,"rootMatch":true,"directoryReady":true,"callerFreeBytes":75,"usedBytes":125,"reservedBytes":25,"measuredAt":%q,"expiresAt":%q}}`,
+		scope, scope, now.Add(-time.Minute).UTC().Format(time.RFC3339), now.Add(time.Minute).UTC().Format(time.RFC3339))
+	if err := os.WriteFile(path, []byte(snapshot), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{
+		"TIYLOOP_CATALOG_MYSQL_DSN":        "test:fixture-only@tcp(127.0.0.1:3306)/catalog",
+		"TIYLOOP_CATALOG_LOOPFORGE_ORIGIN": native.URL,
+		"TIYLOOP_CATALOG_READINESS_FILE":   path,
+	}
+	settings, err := configure(func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := sql.OpenDB(fixtureConnector{})
+	defer pool.Close()
+	handler, err := hostHandler(pool, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/catalog/v1/products/sample/development-context", nil)
+	req.AddCookie(&http.Cookie{Name: "agentflow_user", Value: "first"})
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"defaultMachineId":"first-machine","machines":[{"id":"first-machine","name":"甲研发机","state":"selectable"}]`) {
+		t.Fatalf("expected a ready personal machine: %d %s", resp.Code, resp.Body)
 	}
 }
 

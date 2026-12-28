@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -67,21 +68,59 @@ type nativeRepository struct {
 
 type nativeRunner struct {
 	reference
-	OwnerID         int64  `json:"ownerUserId"`
-	Status          string `json:"status"`
-	CanUseInProject bool   `json:"canUseInProject"`
+	OwnerID         int64           `json:"ownerUserId"`
+	OS              string          `json:"os"`
+	Status          string          `json:"status"`
+	CanUseInProject bool            `json:"canUseInProject"`
+	Runtimes        []nativeRuntime `json:"runtimes"`
 }
 
-func (r nativeRunner) machine() machine {
-	// The native list does not establish desktop, account, workspace or disk readiness.
-	reason := "unverified"
-	switch {
-	case !r.CanUseInProject:
-		reason = "project_not_granted"
-	case r.Status == "offline":
-		reason = "offline"
+type nativeRuntime struct {
+	Provider     string   `json:"provider"`
+	Status       string   `json:"status"`
+	AuthMode     string   `json:"authMode"`
+	Capabilities []string `json:"capabilities"`
+}
+
+func (r nativeRunner) machine(readiness *readinessRecord) machine {
+	checks := machineChecks{shared: knownCheck(r.CanUseInProject)}
+	switch r.Status {
+	case "online":
+		checks.online = checkReady
+	case "offline":
+		checks.online = checkUnavailable
 	}
-	return machine{reference: r.reference, State: "blocked", Reason: reason}
+
+	if r.OS == "windows" && readiness.matchesRunner(r, time.Now()) {
+		checks.desktop = r.runtimeCheck("windows-desktop", "", "")
+		checks.account = r.runtimeCheck("codex", "local", "non_interactive")
+		if r.runtimeCheck("terminal", "", "windows-direct-v1") == checkReady {
+			checks.workspace = readiness.workspaceCheck()
+			checks.space = readiness.spaceCheck()
+		}
+	}
+	return checks.project(r.reference)
+}
+
+func (r nativeRunner) runtimeCheck(provider, authMode, capability string) readinessCheck {
+	var unavailable, incomplete bool
+	for _, runtime := range r.Runtimes {
+		if runtime.Provider != provider || (authMode != "" && runtime.AuthMode != authMode) {
+			continue
+		}
+		switch {
+		case runtime.Status == "online" && (capability == "" || slices.Contains(runtime.Capabilities, capability)):
+			return checkReady
+		case runtime.Status == "offline" || runtime.Status == "disabled":
+			unavailable = true
+		default:
+			incomplete = true
+		}
+	}
+	if unavailable && !incomplete {
+		return checkUnavailable
+	}
+	return checkUnknown
 }
 
 func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope ProductScope) (developmentFacts, error) {
@@ -89,10 +128,10 @@ func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope P
 	if err != nil {
 		return developmentFacts{}, err
 	}
-	return l.developmentFactsForProject(ctx, caller, scope, project)
+	return l.developmentFactsForProject(ctx, caller, scope, project, nil)
 }
 
-func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Caller, scope ProductScope, project nativeProject) (developmentFacts, error) {
+func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Caller, scope ProductScope, project nativeProject, loadReadiness func() *readinessRecord) (developmentFacts, error) {
 	if scope.RepositoryID == "" {
 		return developmentFacts{}, errRepositoryUnconfigured
 	}
@@ -117,8 +156,13 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 		if err != nil {
 			return developmentFacts{}, err
 		}
+		// A withdrawal during the native query must affect this response.
+		var readiness *readinessRecord
+		if loadReadiness != nil {
+			readiness = loadReadiness()
+		}
 		for _, runner := range runners {
-			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(), ownerID: runner.OwnerID})
+			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(readiness), ownerID: runner.OwnerID})
 		}
 	}
 	return facts, nil

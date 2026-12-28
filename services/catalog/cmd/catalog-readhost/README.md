@@ -16,6 +16,18 @@
 Task 设置 `TIYLOOP_TASK_CATALOG_ORIGIN` 为内部 HTTPS 源，并使用其已有的客户端证书、私钥和 Catalog 服务端信任根配置。Catalog 在 TLS 握手要求客户端证书并核验证书链。信任范围取决于专用 CA 的签发范围，部署需确认该 CA 专用于获准 Task。每个 HTTP 请求仍使用固定原生源重新验证委托会话及本人权限。Task 模式缺少证书配置时启动失败。
 
 
+## 实机就绪投影
+
+浏览器和 `task-internal` 进程可由受信宿主设置 `TIYLOOP_CATALOG_READINESS_FILE`，指向宿主管理的单个本地只读 JSON 文件的绝对路径。默认不启用。发布方维护文件 ACL，使用完整记录替换，并在该绑定、有效根、会话或预算变化时撤下旧记录或立即更新。文件供 Catalog 只读挂载，浏览器和任务工作区没有写入权限。发布方核原生已登记用户、本人账号引用、实际运行根和 Desktop 普通用户的目录访问，并按解析后的卷标识取当前空间和同一批卷账。
+
+| JSON 对象 | 必填字段 |
+| --- | --- |
+| `binding` 和 `facts` 的共同范围字段 | `userId` 为正整数。其余字段为字符串，包含 `productId`、`projectId`、`runnerId`、`bindingRevision`、`directory`、`volumeId`、`accountRef`。两份范围须精确一致。 |
+| `binding` 的批准值 | `quotaBytes` 和 `budgetBytes` 为正整数。预算来自该产品获准的单一任务模板。未核预算时不发布可选记录。 |
+| `facts` 的宿主观测 | `rootMatch` 与 `directoryReady` 为布尔值。`callerFreeBytes`、`usedBytes`、`reservedBytes` 为非负整数字节，零也须显式提供。`measuredAt` 与 `expiresAt` 为 UTC RFC 3339 时间，覆盖同批目录、空间与卷账观测。 |
+
+Catalog 同次读取原生项目范围，核本人绑定、机主、共享、在线、Windows Direct terminal、在线 Desktop 和在线的本机 Codex 非交互能力。政策剩余从额度减已用和未计入已用的预约，物理剩余只从调用者可用字节减预约。两种剩余均须覆盖完整预算。缺证、配置不合、时效失效保持阻塞，公开响应仅返回既有机器状态。该投影无容量写入，派发前仍需在短事务中按机器与卷原子预约，并另行核原生运行准入。 [研发范围契约](../../openapi.yaml)
+
 ## 登记写宿主
 
 为独立进程设置 `TIYLOOP_CATALOG_READHOST_MODE=enrollment`。默认监听 `127.0.0.1:8085`，可通过 `TIYLOOP_CATALOG_READHOST_LISTEN` 指定受信监听。沿用 `TIYLOOP_CATALOG_LOOPFORGE_ORIGIN` 指定已核原生源，`TIYLOOP_CATALOG_MYSQL_DSN` 使用已迁移 Catalog 专库的登记写角色。公开只读与 Task 内侧进程继续使用各自的只读连接。启动不执行迁移。
