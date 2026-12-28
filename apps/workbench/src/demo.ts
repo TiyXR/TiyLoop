@@ -1,7 +1,8 @@
 import { reported } from './site-machines'
 import { reactive, ref } from 'vue'
 import { currentRelease, lineFor } from './maintenance'
-import { delay, writeLine } from './line-lock'
+import { taskRef } from './task-ref'
+import { lineActivity, writeLine } from './line-lock'
 import { inspect, machines, selectedMachine, type Assignment } from './resources'
 
 export type MaintenanceLine = `${number}.${number}.${number}`
@@ -93,6 +94,11 @@ export interface Task extends Draft {
   fix?: { base: Version; summary: string; version?: Version }
   progress: string[]
   result?: string
+  missing?: string
+  supplement?: string
+  attempts?: Attempt[]
+  cancel?: () => void
+  stopped?: boolean
 }
 
 export function isDelivery(task: Task) {
@@ -101,7 +107,7 @@ export function isDelivery(task: Task) {
 }
 
 export function needsAction(task: Task) {
-  return task.state === 'needsMachine' || task.state === 'failed' || isDelivery(task)
+  return !!task.missing || task.state === 'needsMachine' || task.state === 'failed' || isDelivery(task)
 }
 
 export function recheckReason(task: Task) {
@@ -113,6 +119,7 @@ export function recheckReason(task: Task) {
 }
 
 export function canChooseRunner(task: Task) {
+  if (task.missing) return true
   if (task.state === 'needsPatch') return !!recheckReason(task)
   return !task.fix?.version && ['failed', 'needsMachine', 'needsRepair'].includes(task.state)
 }
@@ -152,7 +159,8 @@ export function label(task: Task) {
   if (task.state === 'needsRepair') return '待修复'
   if (task.state === 'needsPatch') return '待发布补丁'
   if (task.state === 'needsUpdate') return '待现场复测'
-  if (task.state === 'failed') return '未解决'
+  if (task.missing) return task.supplement?.trim() ? '待继续' : '待补充'
+  if (task.state === 'failed') return task.stopped ? '已停止' : '未解决'
   return task.progress.at(-1) ?? '处理中'
 }
 
@@ -172,7 +180,8 @@ function samples(): Task[] {
     { ...base, id: 1, text: '出库单打印时出现空白页', time: '10:42', state: 'needsMachine',
       progress: ['已收到问题'], attachments: ['打印预览.png'], localFix: '已调整本机打印设置' },
     { ...base, id: 2, text: '扫码入库后，库存数量没有更新', time: '10:16', state: 'waiting',
-      machine: '二号工作台', progress: ['已核对现场版本', '等待现场回传'] },
+      machine: '二号工作台', startVersion: '2.6.1.0', missing: '采集中断，缺少扫码步骤，无法恢复',
+      progress: ['已核对现场版本', '现场回传中断，已确认停止'] },
     { ...base, id: 3, text: '批量导出盘点表时软件闪退', time: '09:35', state: 'needsPatch',
       machine: '一号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.1', summary: '修复批量导出盘点表时的闪退' },
       progress: ['现场执行器已回传版本 2.6.1.1 和导出异常', '开发主机已分析并修复闪退', '评审与测试通过'] },
@@ -183,7 +192,7 @@ function samples(): Task[] {
     { ...base, id: 6, text: '同一条码被重复计入库存', time: '周一', state: 'done',
       progress: ['已修复重复计数', '已复测连续扫码'], result: '连续扫描同一条码，库存只增加一次。' },
     { ...base, id: 7, text: '拣货单上的库位顺序不正确', project: ningbo, time: '09:12',
-      state: 'failed', machine: '出库工作台', progress: ['已更新排序规则'], result: '现场复测时，跨区域的库位仍然排在一起。' },
+      state: 'failed', startVersion: '2.6.1.0', machine: '出库工作台', progress: ['已更新排序规则'], result: '现场复测时，跨区域的库位仍然排在一起。' },
     { ...base, id: 13, text: '库存明细看不到批次号', project: ningbo, time: '昨天', state: 'needsUpdate',
       machine: '出库工作台', startVersion: '2.6.1.0', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
       progress: ['已核对现场版本 2.6.1.0', '已有补丁 2.6.1.1 包含修复'] },
@@ -191,7 +200,7 @@ function samples(): Task[] {
       machine: '二号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
       progress: ['已有补丁 2.6.1.1 包含修复', '已核实装有 2.6.1.1，待原机复测'] },
     { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'waiting', time: '昨天',
-      progress: ['已确认分组方式', '等待排期'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
+      missing: '请补充空货架的显示要求', progress: ['已确认分组方式'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
       state: 'done', progress: ['已调整小票宽度', '已复测打印'], result: '小票已能完整显示门店名称。' },
     { ...base, id: 10, text: '库存不足时提醒采购', project: null, line: warehouse.lines[0], state: 'done', time: '昨天',
@@ -211,6 +220,95 @@ function samples(): Task[] {
   ]
 }
 
+type Attempt = {
+  execution: Assignment
+  workspace: string
+  basis: string
+  saved: string
+  outcome?: string
+  checked?: boolean
+}
+
+function recordAttempt(task: Task, basis: string, outcome?: string) {
+  const history = task.attempts ??= []
+  history.push({
+    execution: task.execution, basis, saved: basis, outcome,
+    workspace: task.execution.folder + '\\task-' + task.id + '-' + (history.length + 1),
+  })
+}
+
+function begin(task: Task, base: string) {
+  const previous = task.attempts?.at(-1)
+  if (previous) task.progress.push('按保存提交 ' + previous.saved + ' 和任务材料新建工作区，核对基线 ' + base)
+  recordAttempt(task, previous?.saved ?? base)
+  if (task.result) task.progress.push(task.result)
+  task.result = undefined
+  task.state = 'working'
+  task.time = '刚刚'
+}
+
+// Keep the writer and runner occupied until the simulated stop acknowledgement.
+function stages(task: Task, duration: number, steps: [number, string, string?][]) {
+  return new Promise<boolean>(resolve => {
+    const timers = steps.map(([ms, text, saved]) => window.setTimeout(() => {
+      if (saved) task.attempts!.at(-1)!.saved = saved
+      task.progress.push(text)
+    }, ms))
+    timers.push(window.setTimeout(() => {
+      task.cancel = undefined
+      resolve(true)
+    }, duration))
+    task.cancel = () => {
+      task.cancel = undefined
+      timers.forEach(id => window.clearTimeout(id))
+      task.progress.push('正在停止')
+      window.setTimeout(() => {
+        task.state = 'failed'
+        task.stopped = true
+        task.attempts!.at(-1)!.outcome = '已停止'
+        task.progress.push('已确认停止')
+        resolve(false)
+      }, 900)
+    }
+  })
+}
+
+export function retryHint(task: Task) {
+  if (task.missing && task.attempts?.length && task.supplement?.trim()) return '继续后按保存的提交和材料新建工作区'
+  if (task.missing) return task.missing
+  if (task.state !== 'failed' || task.fix?.version) return ''
+  if (!task.attempts?.length) return task.result ?? ''
+  return (task.stopped ? '已停止' : '处理失败，已停') + ' · 将按保存提交和材料新建工作区'
+}
+
+export function blocked(task: Task) {
+  if (task.project || !task.line || !needsAction(task)) return ''
+  return lineActivity(task.product, task.line)
+}
+
+async function develop(task: Task) {
+  const base = currentRelease(task.product, task.line!)?.version ?? task.line!.base!
+  task.startVersion = base
+  begin(task, base)
+  task.progress.push('正在分析')
+  const review: [number, string, string?][] = task.id === 8 ? [
+    [3100, '独立评审退回初稿：空货架漏行，应显示小计 0'],
+    [3900, '开发已修正：空货架保留零值行', '修正稿 ' + task.id],
+    [4700, '独立复评通过：空货架和有货货架均正确'],
+  ] : [[3400, '正在评审'], [4800, '独立评审通过']]
+  if (!await stages(task, 7000, [
+    [700, '正在设计'], [1400, '正在开发'], [2900, '开发已提交初稿', '初稿 ' + task.id],
+    ...review, [5200, '正在测试'],
+  ])) return
+  task.state = 'done'
+  task.progress.push('评审与测试通过')
+  const attempt = task.attempts!.at(-1)!
+  attempt.saved = taskRef(task.id).commit
+  attempt.checked = true
+  attempt.outcome = '评审与测试通过'
+  task.result = '功能已完成，评审和测试均已通过。'
+}
+
 export function retest(task: Task, version: Version) {
   task.state = 'working'
   task.progress.push('正在原机复测')
@@ -219,6 +317,8 @@ export function retest(task: Task, version: Version) {
     if (!device || device.changing || device.fault || device.installed !== version) {
       task.state = 'failed'
       task.result = '现场版本或机器发生变化，未能确认复测结果。'
+      const attempt = task.attempts?.at(-1)
+      if (attempt && !attempt.outcome) attempt.outcome = '复测失败，已停'
       return
     }
     device.check = '原机复测通过'
@@ -244,46 +344,59 @@ export async function investigate(task: Task) {
     return
   }
   const version = device.installed
-  task.state = 'working'
+  begin(task, version)
   task.startVersion = version
   task.progress.push(task.execution.name + ' 已请求现场采集', '正在调查')
   if (task.localFix) {
-    await delay(3500)
+    if (!await stages(task, 3500, [])) return
     task.progress.push('现场执行器已回传打印设置', task.execution.name + ' 已分析原因', task.localFix)
     return retest(task, version)
   }
-  await delay(2000)
+  if (!await stages(task, 2000, [])) return
   task.progress.push('现场执行器已回传版本 ' + version + ' 和复现记录', task.execution.name + ' 已分析原因')
-  await repair(task)
+  await repair(task, true)
 }
 
-export async function repair(task: Task) {
+export async function repair(task: Task, continuing = false) {
   const version = task.startVersion!
   const line = lineFor(task.product, version)
   const device = reported(task)
   if (!device || device.changing || device.fault || device.installed !== version) {
+    if (continuing) task.attempts!.at(-1)!.outcome = '待核对现场'
     task.state = 'needsRepair'
     return
   }
   // New issues simulate a code fix. Keep the site report out of product release notes.
   const started = await writeLine(task.product, line, '修复', async () => {
     const base = currentRelease(task.product, line)!.version
+    if (!continuing) begin(task, base)
     task.fix = { base, summary: task.fix?.summary ?? '修复现场反馈的运行异常' }
     task.state = 'working'
     task.progress.push('正在修复')
-    window.setTimeout(() => task.progress.push('正在评审和测试'), 3200)
-    await delay(5000)
+    if (!await stages(task, 5000, [[3200, '正在评审和测试', '修复稿 ' + task.id]])) return
+    const attempt = task.attempts!.at(-1)!
+    attempt.saved = taskRef(task.id).commit
+    attempt.checked = true
+    attempt.outcome = '修复已验证'
     task.state = 'needsPatch'
     task.progress.push('评审与测试通过')
   })
-  if (!started) task.state = 'needsRepair'
+  if (!started) {
+    if (continuing) task.attempts!.at(-1)!.outcome = '调查完成，待修复'
+    task.state = 'needsRepair'
+  }
 }
 
 // The design preview never sends requests. Only new submissions and explicit
 // continuations advance, so static examples stay available for comparison.
 export function usePreview() {
   const tasks = ref<Task[]>(samples())
-  let nextId = tasks.value.length + 1
+  for (const task of tasks.value) {
+    if (task.project && task.startVersion && !task.fix?.version) {
+      recordAttempt(task, task.startVersion, task.state === 'failed' ? '复测失败，已停' : task.progress.at(-1))
+    }
+  }
+  let nextId = Math.max(...tasks.value.map(t => t.id)) + 1
   const drafts = new Map<string, Draft>()
 
   function submit(product: Product, project: Project | null, draft: Draft, accepted: () => void, line?: Line) {
@@ -302,30 +415,31 @@ export function usePreview() {
       return tasks.value[0]
     }
     if (project) return investigate(createTask())
-    if (line) return writeLine(product, line, '开发', async () => {
-      const task = createTask()
-      task.progress.push('正在分析')
-      window.setTimeout(() => task.progress.push('正在开发'), 1400)
-      window.setTimeout(() => task.progress.push('正在评审'), 3400)
-      window.setTimeout(() => task.progress.push('正在测试'), 5200)
-      await delay(7000)
-      task.state = 'done'
-      task.progress.push('评审与测试通过')
-      task.result = '功能已完成，评审和测试均已通过。'
-    })
+    if (line) return writeLine(product, line, '开发', () => develop(createTask()))
   }
 
   function resume(task: Task, machine?: string) {
-    if (needsRunner(task) || (task.state !== 'needsMachine' && task.state !== 'failed')) return
+    if (needsRunner(task) || blocked(task) || (task.missing && !task.supplement?.trim())) return
+    function acceptInput() {
+      if (task.missing) task.progress.push('已补充：' + task.supplement!.trim())
+      task.missing = undefined
+      task.stopped = false
+    }
+    if (!task.project && task.line && (task.state === 'failed' || task.missing)) {
+      return writeLine(task.product, task.line, '开发', async () => {
+        if (needsRunner(task)) return
+        acceptInput()
+        await develop(task)
+      })
+    }
     if (task.state === 'needsMachine') {
       if (!machine || !task.project?.machines.includes(machine)) return
       task.machine = machine
       task.progress.push('已选择' + machine)
-    } else {
-      task.progress.push(task.result!)
-      task.result = undefined
-    }
-    task.state = 'working'
+    } else if (task.state !== 'failed' && !task.missing) return
+    acceptInput()
+    if (task.result) task.progress.push(task.result)
+    task.result = undefined
     task.time = '刚刚'
     tasks.value.splice(tasks.value.findIndex(t => t.id === task.id), 1)
     tasks.value.unshift(task)

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Package, PackageCheck, Search, Wrench, X } from '@lucide/vue'
 import MachineSelect from './MachineSelect.vue'
-import { canChooseRunner, label, needsAction, needsRunner, publishing, ready, releasedIn, subject, type Task } from './demo'
+import { blocked, retryHint, canChooseRunner, label, needsAction, needsRunner, publishing, ready, releasedIn, subject, type Task } from './demo'
 import { siteStep } from './site-preview'
 
 const props = defineProps<{
@@ -14,6 +14,7 @@ const props = defineProps<{
   query: string
 }>()
 const emit = defineEmits<{ detail: [task: Task]; action: [task: Task]; choose: [task: Task, id: string]; manage: []; clear: [] }>()
+const editing = ref<Task>()
 const tab = ref('all')
 const groups = computed(() => props.features ? [
   { key: 'all', name: '本线需求', items: props.tasks },
@@ -29,7 +30,7 @@ const groups = computed(() => props.features ? [
 const items = computed(() => groups.value.find(g => g.key === tab.value)!.items.map(task => {
   const reselect = needsRunner(task)
   const step = reselect ? undefined : siteStep(task)
-  const hint = reselect ? '原执行资源已变化，请重新选机' : step?.hint
+  const hint = reselect ? '原执行资源已变化，请重新选机' : blocked(task) || step?.hint || retryHint(task)
   return { task, step, reselect, subtitle: [rowScope(task), hint].filter(Boolean).join(' · ') }
 }))
 const icons = { needsMachine: CircleAlert, needsRepair: Wrench, needsPatch: Package, needsUpdate: PackageCheck, failed: CircleX, working: CircleDashed, waiting: CircleDashed, done: CircleCheck }
@@ -74,18 +75,28 @@ defineExpose({ reset, tab })
         </button>
         <MachineSelect v-if="canChooseRunner(task)" :selected="reselect ? '' : task.execution.id"
           @choose="emit('choose', task, $event)" @manage="emit('manage')" />
-        <button v-if="step" class="inline-action release-link" :disabled="step.kind === 'wait'" @click="emit('action', task)">
+        <button v-if="task.missing && !reselect" class="inline-action" :disabled="!!blocked(task)"
+          :aria-expanded="editing === task" @click="editing = editing === task ? undefined : task">
+          {{ editing === task ? '收起' : '补充信息' }}
+        </button>
+        <button v-else-if="step" class="inline-action release-link" :disabled="step.kind === 'wait'" @click="emit('action', task)">
           {{ step.text }}<ArrowRight />
         </button>
         <button v-else-if="ready(task)" class="inline-action release-link" @click="emit('action', task)">
           去发布<ArrowRight />
         </button>
-        <button v-else-if="!reselect && needsAction(task)" class="inline-action" @click="emit('action', task)">
-          {{ task.state === 'needsMachine' ? '选择现场机器' : '重新处理' }}<ArrowRight />
+        <button v-else-if="!reselect && needsAction(task)" class="inline-action" :disabled="!!blocked(task)" @click="emit('action', task)">
+          {{ task.state === 'needsMachine' ? '选择现场机器' : task.stopped ? '继续处理' : '重新处理' }}<ArrowRight />
         </button>
         <span v-else-if="!reselect" class="state-label" role="status">{{ label(task) }}</span>
+        <button v-if="task.cancel" class="stop-task" @click="task.cancel()">取消任务</button>
         <span class="row-time">{{ task.time }}</span>
         <ChevronRight class="row-arrow" />
+        <form v-if="task.missing && editing === task && !reselect" class="task-input"
+          @submit.prevent="emit('action', task)" @keydown.esc="editing = undefined">
+          <input v-model="task.supplement" :aria-label="task.missing" :placeholder="task.missing">
+          <button class="primary" :disabled="!task.supplement?.trim() || !!blocked(task)">继续处理</button>
+        </form>
       </li>
     </ul>
     <div v-else class="empty">
@@ -100,3 +111,12 @@ defineExpose({ reset, tab })
     </div>
   </section>
 </template>
+
+<style scoped>
+.stop-task, .task-input { z-index: 2; }
+.stop-task { color: var(--muted); font-size: 12px; padding-block: 8px; white-space: nowrap; }
+.stop-task:hover { color: var(--danger); }
+.task-row:has(.task-input) { flex-wrap: wrap; row-gap: 0; }
+.task-input { display: flex; flex-basis: 100%; grid-column: 1 / -1; gap: 8px; padding: 4px 0 12px; }
+.task-input input { flex: 1; min-width: 0; border: 1px solid var(--line); padding: 6px 10px; border-radius: 8px; }
+</style>
