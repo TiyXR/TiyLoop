@@ -1,11 +1,7 @@
 export type Source = 'demo' | 'live'
 
-export interface ProductScope {
-  source: Source
-  productId: string
-  name: string
-  maintenanceLine: string
-}
+export type ProductScope = { productId: string; name: string; maintenanceLine: string } &
+  ({ source: 'live'; actorId: string } | { source: 'demo' })
 
 export interface MachineOption {
   id: string
@@ -25,6 +21,7 @@ const machineReasons: Record<string, string> = {
 
 const errors: Record<string, string> = {
   authentication_required: '会话已失效，请在 TiyLoop 重新登录',
+  actor_changed: '当前账号已变化，请重新核对会话',
   product_not_found: '当前产品不可用',
   development_project_unconfigured: '请先关联研发项目',
   repository_unconfigured: '请先关联代码仓库',
@@ -108,6 +105,10 @@ export function scopeFrom(host: HTMLElement) {
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) { super(message) }
 
+  get actorChanged() {
+    return this.status === 409 && this.code === 'actor_changed'
+  }
+
   get rejectedBeforeSubmission() {
     switch (this.status) {
       case 400: return this.code === 'invalid_submission'
@@ -139,14 +140,17 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit,
   return data
 }
 
-export async function getProductName(productId: string, signal: AbortSignal) {
-  const { products } = await request('/api/catalog/v1/products', 'GET', { signal })
+export async function getVisibleProduct(productId: string, signal: AbortSignal) {
+  const { products, actorId } = await request('/api/catalog/v1/products', 'GET', { signal })
+  if (typeof actorId !== 'string' || !/^[1-9][0-9]*$/.test(actorId)) {
+    throw new ApiError('暂无法核对当前账号，请刷新后重试。', 503, 'actor_unverified')
+  }
   if (!Array.isArray(products)) throw new Error('无法核对产品列表')
   const matches = products.filter((item: { id?: unknown } | null) => item?.id === productId)
-  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404)
+  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404, 'product_not_found')
   const name: unknown = matches[0]?.name
   if (matches.length !== 1 || typeof name !== 'string' || !name.trim()) throw new Error('无法核对产品列表')
-  return name.trim()
+  return { name: name.trim(), actorId }
 }
 
 export async function getContext(scope: ProductScope): Promise<DevelopmentContext> {
@@ -197,16 +201,20 @@ function readTask(data: Record<string, unknown>, scope: ProductScope, id?: strin
   }
 }
 
+function taskActorHeader(scope: ProductScope) {
+  if (scope.source !== 'live') throw new Error('当前为合成接口验证')
+  return { 'X-TiyLoop-Expected-Actor': scope.actorId }
+}
+
 export async function getRequirement(scope: ProductScope, id: string) {
   if (!segment.test(id)) throw new Error('暂无法核对原任务')
-  return readTask(await request(taskPath(id), 'GET'), scope, id)
+  return readTask(await request(taskPath(id), 'GET', { headers: taskActorHeader(scope) }), scope, id)
 }
 
 function postRequirement(scope: ProductScope, key: string, body: Input | { mode: 'recover'; continueIfUnsent?: true },
   allowCreated: boolean) {
-  if (scope.source !== 'live') throw new Error('当前为合成接口验证')
   return request('/api/task/v1/products/' + scope.productId + '/requirements', 'POST', {
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    headers: { ...taskActorHeader(scope), 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify(body),
   }, allowCreated)
 }

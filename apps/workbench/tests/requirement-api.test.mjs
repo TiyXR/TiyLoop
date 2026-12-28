@@ -4,13 +4,20 @@ import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const origin = 'https://workbench.invalid'
+const loginRoute = '/api/auth/password'
+const logoutRoute = '/api/auth/logout'
 const productsRoute = '/api/catalog/v1/products'
 const visibleProduct = { id: 'sample', name: 'Catalog 核准产品' }
 const catalog = '/api/catalog/v1/products/sample/development-context'
 const submit = '/api/task/v1/products/sample/requirements'
 const task = '/api/task/v1/tasks/original-task'
-const storageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
-const savedSubmission = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), storageKey)
+const actorA = '9007199254740993'
+const actorB = '9007199254740992'
+const legacyStorageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
+const actorStorageKey = actorId => 'tiyloop.requirement.v2.' + JSON.stringify(['live', actorId, 'sample', '2.6.1'])
+const savedSubmission = (page, actorId = actorA) =>
+  page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), actorStorageKey(actorId))
+const visible = (products = [visibleProduct], actorId = actorA) => ({ actorId, products })
 const taskRequests = traffic => traffic.filter(([, path]) => path === submit || path === task)
 const scope = 'data-product-id="sample" data-product-name="验证产品" data-maintenance-line="2.6.1"'
 const settings = {
@@ -31,31 +38,39 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, attributes = scope, list, reply } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth, cookies = [] } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
+  session.setDefaultTimeout(4000)
+  if (cookies.length) await session.addCookies(cookies)
   const page = await session.newPage()
-  page.setDefaultTimeout(4000)
-  if (stored) {
-    await page.addInitScript(({ key, stored }) => {
-      if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
-    }, { key: storageKey, stored })
+  if (stored || legacyRaw !== undefined) {
+    await page.addInitScript(({ key, stored, legacyKey, legacyRaw }) => {
+      if (stored && sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
+      if (legacyRaw !== undefined && sessionStorage.getItem(legacyKey) === null) sessionStorage.setItem(legacyKey, legacyRaw)
+    }, { key: actorStorageKey(actorA), stored, legacyKey: legacyStorageKey, legacyRaw })
   }
   const source = await readFile(process.env.WORKBENCH_PREVIEW ??
     new URL('../../../artifacts/design/workbench/index.html', import.meta.url), 'utf8')
   const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${attributes}`)
   const traffic = []
   const unexpected = []
-  page.on('pageerror', error => unexpected.push(error.message))
-  await page.route('**/*', async route => {
+  const observe = tab => tab.on('pageerror', error => unexpected.push(error.message))
+  observe(page)
+  session.on('page', observe)
+  await session.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin === origin && url.pathname === '/') {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
     }
+    if (url.origin === origin && auth && [loginRoute, logoutRoute].includes(url.pathname)) {
+      traffic.push([request.method(), url.pathname])
+      return auth(route, request, url.pathname)
+    }
     if (url.origin === origin && url.pathname === productsRoute) {
       traffic.push([request.method(), url.pathname])
-      return list ? list(route, request) : route.fulfill({ json: { products: [visibleProduct] } })
+      return list ? list(route, request) : route.fulfill({ json: visible() })
     }
     if (url.origin === origin && [catalog, submit, task].includes(url.pathname)) {
       traffic.push([request.method(), url.pathname])
@@ -70,7 +85,7 @@ async function open(t, { mode = 'live', width = 1200, stored, attributes = scope
   })
   await page.goto(origin)
   return {
-    page, traffic, button: name => page.getByRole('button', { name, exact: true }),
+    page, session, traffic, button: name => page.getByRole('button', { name, exact: true }),
     input: page.getByRole('textbox', { name: '描述需求' }),
   }
 }
@@ -82,6 +97,7 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
     width: 320,
     reply: async (route, request, path) => {
       if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(request.headers()['x-tiyloop-expected-actor'], actorA)
       if (path === task) return route.fulfill({ json: result })
       assert.equal(request.method(), 'POST')
       key = request.headers()['idempotency-key']
@@ -328,6 +344,7 @@ test('只有明确继续才提交恢复动作，保持原键并拒收其他业�
         return route.fulfill({ status: 201, json: record })
       }
       assert.equal(request.headers()['idempotency-key'], key)
+      assert.equal(request.headers()['x-tiyloop-expected-actor'], actorA)
       assert.deepEqual(request.postDataJSON(), { mode: 'recover', continueIfUnsent: true })
       continued++
       if (continued === 1) {
@@ -445,6 +462,7 @@ test('会话失效后忽略已经在途的读回成功响应', async t => {
     },
   })
   await page.getByText(/会话已失效/).waitFor()
+  await button('登录').waitFor()
   const response = page.waitForResponse(read => read.url() === origin + task)
   pendingRead.resolve()
   await response
@@ -462,9 +480,7 @@ test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称',
     attributes: 'data-product-id="sample" data-maintenance-line="2.6.1"',
     list: (route, request) => {
       assert.equal(request.method(), 'GET')
-      return route.fulfill({ json: {
-        products: [{ id: 'Sample', name: '另一产品' }, visibleProduct],
-      } })
+      return route.fulfill({ json: visible([{ id: 'Sample', name: '另一产品' }, visibleProduct]) })
     },
     reply: (route, request, path) => {
       assert.equal(path, catalog)
@@ -479,9 +495,9 @@ test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称',
 })
 
 for (const [label, response, message] of [
-  ['目标缺失', { json: { products: [{ id: 'Sample', name: '不可回退项' }] } }, '当前产品不可用'],
-  ['目标重复', { json: { products: [visibleProduct, { ...visibleProduct, name: '重复名称' }] } }, '暂无法核对当前产品'],
-  ['产品名空白', { json: { products: [{ ...visibleProduct, name: '  ' }] } }, '暂无法核对当前产品'],
+  ['目标缺失', { json: visible([{ id: 'Sample', name: '不可回退项' }]) }, '当前产品不可用'],
+  ['目标重复', { json: visible([visibleProduct, { ...visibleProduct, name: '重复名称' }]) }, '暂无法核对当前产品'],
+  ['产品名空白', { json: visible([{ ...visibleProduct, name: '  ' }]) }, '暂无法核对当前产品'],
   ['会话失效', { status: 401, json: { code: 'authentication_required' } }, '会话已失效'],
   ['目录不可用', { status: 503, json: { code: 'catalog_unavailable' } }, '暂无法核对当前产品'],
 ]) {
@@ -491,7 +507,8 @@ for (const [label, response, message] of [
       stored, list: route => route.fulfill(response),
       reply: route => route.abort(),
     })
-    await page.getByRole('alert').filter({ hasText: message }).waitFor()
+    await page.getByText(new RegExp(message)).waitFor()
+    if (label === '会话失效') await button('登录').waitFor()
     assert.doesNotMatch(await page.locator('body').innerText(), /验证产品|Catalog 核准产品|检查示例配置/)
     assert.equal(await button('提交验证').count(), 0)
     assert.deepEqual(traffic, [['GET', productsRoute]])
@@ -504,7 +521,7 @@ test('历史恢复撤下已显示的产品与原单，重新按当前会话核�
   let returned = false
   const { page, button, traffic } = await open(t, {
     stored,
-    list: route => route.fulfill({ json: { products: returned ? [] : [visibleProduct] } }),
+    list: route => route.fulfill({ json: visible(returned ? [] : [visibleProduct]) }),
     reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
   })
   await button('查看详情，检查示例配置').click()
@@ -534,10 +551,10 @@ test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', as
     list: route => {
       if (++requests === 1) {
         started.resolve()
-        finishedOld = delayed.promise.then(() => route.fulfill({ json: { products: [visibleProduct] } })).catch(() => {})
+        finishedOld = delayed.promise.then(() => route.fulfill({ json: visible() })).catch(() => {})
         return finishedOld
       }
-      return route.fulfill({ json: { products: [] } })
+      return route.fulfill({ json: visible([]) })
     },
     reply: route => route.abort(),
   })
@@ -551,4 +568,464 @@ test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', as
   await finishedOld
   assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
   assert.deepEqual(traffic, [['GET', productsRoute], ['GET', productsRoute]])
+})
+
+
+const fixtureCookie = 'agentflow_user=login-fixture; Path=/; Secure; HttpOnly; SameSite=Lax'
+const clearedCookie = 'agentflow_user=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax'
+const sessionRequired = { status: 401, json: { code: 'authentication_required' } }
+
+async function visibleAfterLogin(route, request) {
+  const cookie = await request.headerValue('cookie')
+  return cookie?.includes('agentflow_user=login-fixture')
+    ? route.fulfill({ json: visible() })
+    : route.fulfill(sessionRequired)
+}
+
+async function fillLogin(page, login = 'sample-user') {
+  await page.getByLabel('登录名', { exact: true }).fill(login)
+  await page.getByLabel('密码', { exact: true }).fill('fixture-password')
+}
+
+test('本站登录核准 Cookie 后仅回查原单，退出需再次核对会话', async t => {
+  const stored = { key: 'original-key', id: record.id }
+  const { page, button, traffic } = await open(t, {
+    stored, list: visibleAfterLogin, width: 320,
+    reply: (route, request, path) => route.fulfill(path === task
+      ? { json: record }
+      : { status: 409, json: { code: 'repository_unconfigured' } }),
+    auth: async (route, request, path) => {
+      assert.equal(request.method(), 'POST')
+      assert.equal(await request.headerValue('origin'), origin)
+      if (path === loginRoute) {
+        assert.deepEqual(request.postDataJSON(), { login: 'sample-user', password: 'fixture-password' })
+        return route.fulfill({ json: { user: { internal: '内部会话正文' } }, headers: { 'set-cookie': fixtureCookie } })
+      }
+      assert.equal(request.postData(), null)
+      return route.fulfill({ status: 204, headers: { 'set-cookie': clearedCookie } })
+    },
+  })
+  await fillLogin(page)
+  assert.equal(await page.locator('main').evaluate(el => el.scrollWidth > el.clientWidth), false)
+  await button('登录').evaluate(element => { element.click(); element.click() })
+  await button('查看详情，检查示例配置').waitFor()
+  await page.getByText(visibleProduct.name, { exact: true }).waitFor()
+  assert.equal(await page.getByText('内部会话正文').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await page.evaluate(() => document.cookie.includes('agentflow_user')), false)
+  await button('退出登录').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  const storedValues = await page.evaluate(() => JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)]))
+  assert.doesNotMatch(storedValues, /fixture-password|sample-user|login-fixture/)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert.deepEqual(traffic.filter(([method]) => method === 'POST'), [['POST', loginRoute], ['POST', logoutRoute]])
+  assert.equal(traffic.filter(([, path]) => path === productsRoute).length, 3)
+})
+
+test('登录错误和原生成功但 Catalog 仍拒绝时都留在本站', async t => {
+  let attempts = 0
+  const { page, button, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    reply: route => route.abort(),
+    auth: (route, request, path) => {
+      assert.equal(path, loginRoute)
+      attempts++
+      const status = [401, 429, 302, 200][attempts - 1]
+      return route.fulfill({
+        status, body: 'https://internal.invalid',
+        ...(status === 302 ? { headers: { location: 'https://internal.invalid' } } : {}),
+      })
+    },
+  })
+  for (const message of [/登录名或密码不正确/, /尝试次数过多/, /登录暂不可用/, /会话已失效/]) {
+    await fillLogin(page)
+    await button('登录').click()
+    await page.getByText(message).waitFor()
+    assert.equal(await page.getByLabel('密码', { exact: true }).inputValue(), '')
+    assert.equal(await button('提交验证').count(), 0)
+  }
+  assert.doesNotMatch(await page.locator('body').innerText(), /internal.invalid/)
+  assert.deepEqual(taskRequests(traffic), [])
+  assert.equal(attempts, 4)
+})
+
+test('重新登录保留无 ID 的待核原键，恢复须由用户发起', async t => {
+  const stored = { key: 'original-key' }
+  const { page, button, traffic } = await open(t, {
+    stored, list: visibleAfterLogin,
+    auth: route => route.fulfill({ status: 200, headers: { 'set-cookie': fixtureCookie } }),
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], stored.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      return route.fulfill({ json: record })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  assert.equal(await button('提交验证').isDisabled(), true)
+  await button('核对原单').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+})
+
+test('退出响应成功但会话仍有效时不显示已退出，须显式重试', async t => {
+  let exits = 0
+  const { page, button, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    reply: route => route.fulfill({ json: settings }),
+    auth: (route, request, path) => {
+      if (path === loginRoute) return route.fulfill({ status: 200, headers: { 'set-cookie': fixtureCookie } })
+      exits++
+      return route.fulfill({ status: 200, ...(exits === 2 ? { headers: { 'set-cookie': clearedCookie } } : {}) })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await button('退出登录').click()
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.equal(await button('登录').count(), 0)
+  assert.equal(exits, 1)
+  await returnFromHistory(page)
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  await page.reload()
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.equal(exits, 1)
+  await button('重试退出').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(exits, 2)
+  assert.deepEqual(taskRequests(traffic), [])
+})
+
+
+test('退出期间迟到的提交回执不覆盖重新登录后的待核原键', async t => {
+  const writing = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  t.after(finish.resolve)
+  const { page, button, input, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    auth: (route, request, path) => route.fulfill({
+      status: 200, headers: { 'set-cookie': path === loginRoute ? fixtureCookie : clearedCookie },
+    }),
+    reply: async (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      writing.resolve(request.headers()['idempotency-key'])
+      await finish.promise
+      return route.fulfill({ status: 201, json: record })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await input.fill(record.description)
+  await button('提交验证').click()
+  const key = await writing.promise
+  await button('退出登录').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  const receipt = page.waitForResponse(response => response.url() === origin + submit)
+  finish.resolve()
+  await receipt
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  assert.deepEqual(await savedSubmission(page), { key })
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+})
+
+function returnFromHistory(page) {
+  return page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+}
+
+for (const [label, actorId] of [['缺失', undefined], ['数值', 42], ['空白', ' 42'], ['零', '0'], ['前导零', '042']]) {
+  test('产品列表 actorId ' + label + '时保持工作台撤下', async t => {
+    const { page, traffic } = await open(t, {
+      stored: { key: 'original-key', id: record.id },
+      list: route => route.fulfill({ json: { products: [visibleProduct], actorId } }),
+      reply: route => route.abort(),
+    })
+    await page.getByRole('alert').filter({ hasText: '暂无法核对当前账号' }).waitFor()
+    assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+    assert.deepEqual(traffic, [['GET', productsRoute]])
+  })
+}
+
+test('同一标签页 A→B→A 时只恢复各自分区，B 无 A 的待核锁', async t => {
+  let actor = actorA
+  const stored = { key: 'a-only-key' }
+  const { page, button, traffic } = await open(t, {
+    stored,
+    list: route => route.fulfill(actor ? { json: visible([visibleProduct], actor) } : sessionRequired),
+    auth: (route, request, path) => {
+      actor = path === logoutRoute ? null : request.postDataJSON().login === 'account-b' ? actorB : actorA
+      return route.fulfill({ status: 204 })
+    },
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(actor, actorA)
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], stored.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      return route.fulfill({ json: record })
+    },
+  })
+  await button('核对原单').waitFor()
+  await button('退出登录').click()
+  await fillLogin(page, 'account-b')
+  await button('登录').click()
+  await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+  assert.equal(await button('核对原单').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await savedSubmission(page, actorB), null)
+  await button('退出登录').click()
+  await fillLogin(page, 'account-a')
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  await button('核对原单').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(await savedSubmission(page), { ...stored, id: record.id })
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+})
+
+test('旧槽既不自动查询也不锁定，只有原账号按旧键和原编号命中才迁移', async t => {
+  let actor = actorB
+  let wrongId = true
+  const legacy = { key: 'old-key', id: record.id }
+  const legacyRaw = JSON.stringify(legacy)
+  const { page, button, traffic } = await open(t, {
+    legacyRaw,
+    list: route => route.fulfill(actor ? { json: visible([visibleProduct], actor) } : sessionRequired),
+    auth: (route, request, path) => {
+      actor = path === logoutRoute ? null : actorA
+      return route.fulfill({ status: 204 })
+    },
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], legacy.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      if (actor === actorB) return route.fulfill({ status: 404, json: { code: 'task_not_found' } })
+      return route.fulfill({ json: wrongId ? { ...record, id: 'wrong-id', url: '/api/task/v1/tasks/wrong-id' } : record })
+    },
+  })
+  const oldSlot = () => page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey)
+  await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  await button('核对旧提交').click()
+  await page.getByText(/当前账号查不到这笔旧提交/).waitFor()
+  assert.equal(await oldSlot(), legacyRaw)
+  assert.equal(await savedSubmission(page, actorB), null)
+  assert.equal(await button('提交验证').isDisabled(), false)
+  await button('退出登录').click()
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对旧提交').click()
+  await page.getByText(/暂无法核对这笔旧提交/).waitFor()
+  assert.equal(await oldSlot(), legacyRaw)
+  assert.equal(await savedSubmission(page), null)
+  wrongId = false
+  await button('核对旧提交').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(await oldSlot(), null)
+  assert.deepEqual(await savedSubmission(page), legacy)
+  assert.deepEqual(taskRequests(traffic), [['POST', submit], ['POST', submit], ['POST', submit]])
+})
+
+for (const legacyRaw of [record.id, 'pending:', '{"key":"invalid key"}']) {
+  test('缺少有效归属凭据的旧记录保持原样 ' + legacyRaw, async t => {
+    const { page, button, traffic } = await open(t, {
+      legacyRaw,
+      reply: route => route.fulfill({ json: settings }),
+    })
+    await page.getByText(/联系 TiyLoop 管理员核对原单/).waitFor()
+    await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+    assert.equal(await button('核对旧提交').count(), 0)
+    assert.deepEqual(taskRequests(traffic), [])
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+  })
+}
+
+test('退出请求在途时历史恢复只查会话，401 才结束待确认', async t => {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  t.after(release.resolve)
+  let signedOut = false
+  let exits = 0
+  const { page, button, traffic } = await open(t, {
+    stored: { key: 'original-key', id: record.id },
+    list: route => route.fulfill(signedOut ? sessionRequired : { json: visible() }),
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
+    auth: async (route, request, path) => {
+      assert.equal(path, logoutRoute)
+      exits++
+      started.resolve()
+      await release.promise
+      try { await route.fulfill({ status: 204 }) } catch { /* Pagehide can cancel the request. */ }
+    },
+  })
+  await button('查看详情，检查示例配置').waitFor()
+  await button('退出登录').click()
+  await started.promise
+  await returnFromHistory(page)
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert.equal(exits, 1)
+  release.resolve()
+  signedOut = true
+  await returnFromHistory(page)
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tiyloop.exit-pending')), null)
+  assert.equal(exits, 1)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+})
+
+test('当前账号已有原单时保留其索引及旧槽', async t => {
+  const stored = { key: 'existing-key', id: record.id }
+  const legacyRaw = JSON.stringify({ key: 'old-key' })
+  const { page, button, traffic } = await open(t, {
+    stored, legacyRaw,
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
+  })
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(await button('核对旧提交').isDisabled(), true)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+})
+
+const expectedActorHeader = 'x-tiyloop-expected-actor'
+const namesByActor = {
+  [actorA]: '账号 A 获准产品',
+  [actorB]: '账号 B 获准产品',
+}
+const cookieFor = actor => 'agentflow_user=actor-' + actor + '; Path=/; Secure; HttpOnly; SameSite=Lax'
+
+async function crossTab(t, { stored, legacyRaw } = {}) {
+  const requests = []
+  const accepted = []
+  const ui = await open(t, {
+    stored, legacyRaw,
+    cookies: [{ name: 'agentflow_user', value: 'actor-' + actorA, url: origin, httpOnly: true, secure: true }],
+    list: async (route, request) => {
+      assert.equal(await request.headerValue(expectedActorHeader), null)
+      const actor = (await request.headerValue('cookie'))?.match(/agentflow_user=actor-([0-9]+)/)?.[1]
+      return route.fulfill(actor ? { json: visible([{ ...visibleProduct, name: namesByActor[actor] }], actor) } : sessionRequired)
+    },
+    auth: (route, request, path) => route.fulfill({
+      status: 204,
+      headers: { 'set-cookie': path === logoutRoute ? clearedCookie : cookieFor(actorB) },
+    }),
+    reply: async (route, request, path) => {
+      if (path === catalog) {
+        assert.equal(await request.headerValue(expectedActorHeader), null)
+        return route.fulfill({ json: settings })
+      }
+      const actor = (await request.headerValue('cookie'))?.match(/agentflow_user=actor-([0-9]+)/)?.[1]
+      const expected = await request.headerValue(expectedActorHeader)
+      const call = { actor, expected, path, key: await request.headerValue('idempotency-key'), body: request.postDataJSON() }
+      requests.push(call)
+      if (actor !== expected) {
+        return route.fulfill({ status: 409, json: { code: 'actor_changed' }, headers: { 'cache-control': 'no-store' } })
+      }
+      accepted.push(call)
+      return route.fulfill({ json: record })
+    },
+  })
+
+  async function switchActor() {
+    const other = await ui.session.newPage()
+    await other.goto(origin)
+    await other.getByRole('button', { name: '退出登录', exact: true }).click()
+    await fillLogin(other, 'account-b')
+    await other.getByRole('button', { name: '登录', exact: true }).click()
+    await other.getByText(namesByActor[actorB], { exact: true }).waitFor()
+    await ui.page.getByText(namesByActor[actorA], { exact: true }).waitFor()
+    return other
+  }
+
+  async function rebased() {
+    await ui.page.getByText(namesByActor[actorB], { exact: true }).waitFor()
+    assert.equal(await ui.page.getByText(namesByActor[actorA], { exact: true }).count(), 0)
+  }
+
+  return { ...ui, switchActor, rebased, requests, accepted }
+}
+
+test('跨标签页换号后核对旧槽先被拒，重新核准后只能由 B 主动迁移', async t => {
+  const legacy = { key: 'legacy-owned-by-b', id: record.id }
+  const legacyRaw = JSON.stringify(legacy)
+  const { page, button, switchActor, rebased, requests, accepted } = await crossTab(t, { legacyRaw })
+  await switchActor()
+  await button('核对旧提交').click()
+  await rebased()
+  assert.deepEqual(requests, [{
+    actor: actorB, expected: actorA, path: submit, key: legacy.key, body: { mode: 'recover' },
+  }])
+  assert.deepEqual(accepted, [])
+  assert.equal(await savedSubmission(page, actorA), null)
+  assert.equal(await savedSubmission(page, actorB), null)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+
+  await button('核对旧提交').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(accepted, [{
+    actor: actorB, expected: actorB, path: submit, key: legacy.key, body: { mode: 'recover' },
+  }])
+  assert.equal(await savedSubmission(page, actorA), null)
+  assert.deepEqual(await savedSubmission(page, actorB), legacy)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), null)
+})
+
+test('跨标签页换号后的首次提交只保留 A 原键，B 不会收到重发', async t => {
+  const { page, button, input, switchActor, rebased, requests, accepted } = await crossTab(t)
+  await switchActor()
+  await input.fill('A 的验证申请')
+  await button('提交验证').click()
+  await rebased()
+  assert.equal(requests.length, 1)
+  const [call] = requests
+  assert.equal(call.path, submit)
+  assert.equal(call.actor, actorB)
+  assert.equal(call.expected, actorA)
+  assert.equal(call.body.description, 'A 的验证申请')
+  assert.match(call.key, /^[a-z0-9-]+$/)
+  assert.deepEqual(accepted, [])
+  assert.deepEqual(await savedSubmission(page, actorA), { key: call.key })
+  assert.equal(await savedSubmission(page, actorB), null)
+})
+
+test('跨标签页换号后的已知 ID 读回拒绝过时归属，重核后等待手动刷新', async t => {
+  const aTask = { key: 'a-key', id: record.id }
+  const bTask = { key: 'b-key', id: 'b-private-task' }
+  const { page, button, switchActor, rebased, requests, accepted } = await crossTab(t, { stored: aTask })
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(accepted.length, 1)
+  assert.equal(accepted[0].expected, actorA)
+  await page.evaluate(({ key, bTask }) => sessionStorage.setItem(key, JSON.stringify(bTask)), {
+    key: actorStorageKey(actorB), bTask,
+  })
+  await switchActor()
+  await button('刷新状态').click()
+  await rebased()
+  await button('刷新状态').waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.deepEqual(requests.map(({ actor, expected, path }) => [actor, expected, path]), [
+    [actorA, actorA, task], [actorB, actorA, task],
+  ])
+  assert.equal(accepted.length, 1)
+  assert.deepEqual(await savedSubmission(page, actorA), aTask)
+  assert.deepEqual(await savedSubmission(page, actorB), bTask)
 })
