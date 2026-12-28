@@ -91,7 +91,7 @@ func (r nativeRunner) machine(readiness *readinessRecord) machine {
 		checks.online = checkUnavailable
 	}
 
-	if r.OS == "windows" && readiness.matchesRunner(r, time.Now()) {
+	if r.OS == "windows" && readiness.matchesBinding(r.OwnerID, r.ID, time.Now()) {
 		checks.desktop = r.runtimeCheck("windows-desktop", "", "")
 		checks.account = r.runtimeCheck("codex", "local", "non_interactive")
 		if r.runtimeCheck("terminal", "", "windows-direct-v1") == checkReady {
@@ -162,7 +162,11 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 			readiness = loadReadiness()
 		}
 		for _, runner := range runners {
-			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(readiness), ownerID: runner.OwnerID})
+			projected := runner.machine(readiness)
+			if projected.State == "selectable" {
+				projected.capacity = readiness.currentCapacity()
+			}
+			facts.machines = append(facts.machines, ownedMachine{machine: projected, ownerID: runner.OwnerID})
 		}
 	}
 	return facts, nil

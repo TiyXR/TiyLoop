@@ -137,7 +137,7 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	verify := func(handler http.Handler, product, session, machineID, reason string) {
+	verify := func(handler http.Handler, product, session, machineID, reason string) string {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, strings.Replace(contextPath, "/demo/", "/"+product+"/", 1), nil)
 		req.AddCookie(&http.Cookie{Name: authCookieName, Value: session})
@@ -148,11 +148,33 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 		if resp.Code != http.StatusOK || resp.Header().Get("Cache-Control") != "no-store" || err != nil ||
 			body.Source != "live" || !body.CanDevelop || len(body.Machines) != 1 || body.DefaultMachineID == nil ||
 			*body.DefaultMachineID != machineID || body.Machines[0].ID != machineID || body.Machines[0].Reason != reason ||
-			strings.Contains(resp.Body.String(), "fixture-") || strings.Contains(resp.Body.String(), "C:/fixture") {
+			strings.Contains(resp.Body.String(), "fixture-volume") || strings.Contains(resp.Body.String(), "fixture-account") ||
+			strings.Contains(resp.Body.String(), "C:/fixture") {
 			t.Fatalf("live response = %d %s (%v)", resp.Code, resp.Body, err)
 		}
 		if want := (reason == ""); (body.Machines[0].State == "selectable") != want {
 			t.Fatalf("live machine = %+v, selectable = %t", body.Machines[0], want)
+		}
+		return resp.Body.String()
+	}
+
+	checkCapacity := func(body string, want *currentMachineCapacity) {
+		t.Helper()
+		if want == nil {
+			if strings.Contains(body, `"capacity":`) {
+				t.Fatalf("unexpected capacity projection: %s", body)
+			}
+			return
+		}
+		var projection struct {
+			Machines []struct {
+				Capacity *currentMachineCapacity `json:"capacity"`
+			} `json:"machines"`
+		}
+		err := json.Unmarshal([]byte(body), &projection)
+		if err != nil || len(projection.Machines) != 1 || projection.Machines[0].Capacity == nil ||
+			*projection.Machines[0].Capacity != *want {
+			t.Fatalf("capacity projection = %s, want %+v (%v)", body, *want, err)
 		}
 	}
 
@@ -162,19 +184,33 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 	record := readyMachineRecord(time.Now())
 	save(record)
 	verify(withoutEvidence.BrowserHandler(), "demo", firstSession, "unverified", "unverified")
-	verify(browser, "demo", firstSession, "unverified", "")
-	verify(internal, "demo", firstSession, "unverified", "")
+	checkCapacity(verify(internal, "demo", firstSession, "unverified", ""), nil)
+	record.Binding.TemplateID = "template-a"
+	save(record)
+	checkCapacity(verify(browser, "demo", firstSession, "unverified", ""), nil)
+	firstCapacity := currentMachineCapacity{TemplateID: "template-a", BindingRevision: "fixture-revision", BudgetBytes: 100}
+	checkCapacity(verify(internal, "demo", firstSession, "unverified", ""), &firstCapacity)
 	verify(browser, "other-product", firstSession, "unverified", "unverified")
-	verify(internal, "demo", secondSession, "other", "unverified")
+	checkCapacity(verify(internal, "demo", secondSession, "other", "unverified"), nil)
+
+	// The old reservation can still exist and the same runner stays selectable
+	// after its approved directory and budget change.
+	record.Binding.BudgetBytes, record.Binding.TemplateID = 80, "template-b"
+	record.Binding.Directory, record.Binding.BindingRevision = "C:/fixture/new", "revision-new"
+	record.Facts.readinessScope = record.Binding.readinessScope
+	save(record)
+	secondCapacity := currentMachineCapacity{TemplateID: "template-b", BindingRevision: "revision-new", BudgetBytes: 80}
+	checkCapacity(verify(internal, "demo", firstSession, "unverified", ""), &secondCapacity)
+	checkCapacity(verify(browser, "demo", firstSession, "unverified", ""), nil)
 
 	revokeOnRunner.Store(true)
 	verify(browser, "demo", firstSession, "unverified", "unverified")
 	save(record)
 	verify(browser, "demo", firstSession, "unverified", "")
 	revokeOnRunner.Store(true)
-	verify(internal, "demo", firstSession, "unverified", "unverified")
+	checkCapacity(verify(internal, "demo", firstSession, "unverified", "unverified"), nil)
 	save(record)
-	verify(internal, "demo", firstSession, "unverified", "")
+	checkCapacity(verify(internal, "demo", firstSession, "unverified", ""), &secondCapacity)
 
 	record.Binding.ProjectID, record.Facts.ProjectID = "other-project", "other-project"
 	save(record)

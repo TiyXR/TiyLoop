@@ -135,6 +135,10 @@ func TestTaskReadHostRequiresTaskClientCAAndDelegatedUser(t *testing.T) {
 	request(http.MethodPost, contextPath, "first", 404)
 	request(http.MethodGet, enrollHostPath, "first", 404)
 	request(http.MethodPost, enrollHostPath, "first", 404)
+	const capacityPath = "/internal/catalog/v1/products/sample/capacity-reservations/operation-a"
+	request(http.MethodPut, capacityPath, "first", 404)
+	request(http.MethodGet, capacityPath, "first", 404)
+	request(http.MethodPost, capacityPath+"/finish", "first", 404)
 	if nativeReads.Load() != 0 {
 		t.Fatal("an unauthenticated or unmounted request reached the identity source")
 	}

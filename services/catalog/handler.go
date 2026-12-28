@@ -51,8 +51,9 @@ type reference struct {
 
 type machine struct {
 	reference
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
+	State    string `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+	capacity *currentMachineCapacity
 }
 
 type developmentContext struct {
@@ -139,9 +140,23 @@ func newQueryRouter() *gin.Engine {
 }
 
 func registerQuery(router *gin.Engine, path string, resolve ResolveCaller, timeout time.Duration, requireNativeSession bool, query scopedQuery) {
-	router.GET(path, func(c *gin.Context) {
+	if query == nil {
+		resolve = nil
+	}
+	router.GET(path, verifiedRoute(resolve, timeout, requireNativeSession, func(c *gin.Context, ctx context.Context, caller Caller) {
+		result, err := query(ctx, caller, c.Param("productId"))
+		if err != nil {
+			failRead(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, result)
+	}))
+}
+
+func verifiedRoute(resolve ResolveCaller, timeout time.Duration, requireNativeSession bool, serve func(*gin.Context, context.Context, Caller)) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		if resolve == nil || query == nil {
+		if resolve == nil {
 			fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
 			return
 		}
@@ -157,14 +172,8 @@ func registerQuery(router *gin.Engine, path string, resolve ResolveCaller, timeo
 			failRead(c, ErrAuthenticationRequired)
 			return
 		}
-
-		result, err := query(ctx, caller, c.Param("productId"))
-		if err != nil {
-			failRead(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, result)
-	})
+		serve(c, ctx, caller)
+	}
 }
 
 func (c Caller) valid(requireNativeSession bool) bool {

@@ -29,16 +29,19 @@ type readinessRecord struct {
 		readinessScope
 		QuotaBytes  uint64 `json:"quotaBytes"`
 		BudgetBytes uint64 `json:"budgetBytes"`
+		TemplateID  string `json:"templateId,omitempty"`
 	} `json:"binding"`
 	Facts struct {
 		readinessScope
-		RootMatch       *bool     `json:"rootMatch"`
-		DirectoryReady  *bool     `json:"directoryReady"`
-		CallerFreeBytes *uint64   `json:"callerFreeBytes"`
-		UsedBytes       *uint64   `json:"usedBytes"`
-		ReservedBytes   *uint64   `json:"reservedBytes"`
-		MeasuredAt      time.Time `json:"measuredAt"`
-		ExpiresAt       time.Time `json:"expiresAt"`
+		RootMatch                *bool     `json:"rootMatch"`
+		DirectoryReady           *bool     `json:"directoryReady"`
+		CallerFreeBytes          *uint64   `json:"callerFreeBytes"`
+		UsedBytes                *uint64   `json:"usedBytes"`
+		ReservedBytes            *uint64   `json:"reservedBytes"`
+		MeasuredAt               time.Time `json:"measuredAt"`
+		ExpiresAt                time.Time `json:"expiresAt"`
+		SettledOperationID       string    `json:"settledOperationId,omitempty"`
+		SettlementConfirmationID string    `json:"settlementConfirmationId,omitempty"`
 	} `json:"facts"`
 }
 
@@ -76,15 +79,30 @@ func (r *readinessRecord) forProduct(userID int64, productID, projectID string) 
 	return r
 }
 
-func (r *readinessRecord) matchesRunner(runner nativeRunner, now time.Time) bool {
+func (r *readinessRecord) matchesBinding(userID int64, runnerID string, now time.Time) bool {
 	if r == nil {
 		return false
 	}
 	scope := r.Binding.readinessScope
-	return scope == r.Facts.readinessScope && scope.UserID == runner.OwnerID && scope.RunnerID == runner.ID &&
+	return scope == r.Facts.readinessScope && scope.UserID == userID && scope.RunnerID == runnerID &&
 		strings.TrimSpace(scope.BindingRevision) != "" && strings.TrimSpace(scope.Directory) != "" &&
 		strings.TrimSpace(scope.VolumeID) != "" && strings.TrimSpace(scope.AccountRef) != "" &&
 		!r.Facts.MeasuredAt.IsZero() && !r.Facts.MeasuredAt.After(now) && r.Facts.ExpiresAt.After(now)
+}
+
+type currentMachineCapacity struct {
+	TemplateID      string `json:"templateId"`
+	BindingRevision string `json:"bindingRevision"`
+	BudgetBytes     uint64 `json:"budgetBytes"`
+}
+
+func (r *readinessRecord) currentCapacity() *currentMachineCapacity {
+	if r == nil || !productSegment(r.Binding.TemplateID) || !catalogSegment(r.Binding.BindingRevision) || r.Binding.BudgetBytes == 0 {
+		return nil
+	}
+	return &currentMachineCapacity{
+		TemplateID: r.Binding.TemplateID, BindingRevision: r.Binding.BindingRevision, BudgetBytes: r.Binding.BudgetBytes,
+	}
 }
 
 func (r *readinessRecord) workspaceCheck() readinessCheck {
