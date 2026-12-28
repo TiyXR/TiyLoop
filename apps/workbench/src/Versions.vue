@@ -3,13 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { ElDialog } from 'element-plus'
 import { ArrowRight, ChevronRight, CircleCheck, CircleDashed, Package, Rocket, X } from '@lucide/vue'
 import { ready, subject, type Product, type Task } from './demo'
-import { nextVersion, previewRelease, previewUpdate } from './release-preview'
+import { edition, nextVersion, previewRelease, previewUpdate } from './release-preview'
 
-const props = defineProps<{ product: Product; tasks: Task[]; preselect?: number }>()
+const props = defineProps<{ product: Product; tasks: Task[] }>()
 defineEmits<{ develop: [] }>()
+const picked = defineModel<number[]>({ default: () => [] })
 const latest = computed(() => props.product.releases[0])
+const candidate = computed(() => nextVersion(props.product))
 const available = computed(() => props.tasks.filter(ready))
-const picked = ref(available.value.filter(t => !props.preselect || props.preselect === t.id).map(t => t.id))
 const justPublished = ref(false)
 const selectSites = ref(false)
 const sites = ref<string[]>([])
@@ -23,12 +24,15 @@ const history = computed(() => props.product.releases.map(release => ({
 
 watch(latest, () => {
   justPublished.value = true
-  picked.value = []
   updated.value = []
 })
 watch(() => props.product.updating, (current, previous) => {
   if (!current && previous) updated.value = previous
 })
+
+function publish() {
+  if (previewRelease(props.product, props.tasks, picked.value)) picked.value = []
+}
 
 function openProjects() {
   sites.value = []
@@ -53,18 +57,24 @@ function update() {
       </button>
     </template>
     <template v-else-if="available.length">
-      <div class="release-summary"><Package />新版本 {{ nextVersion(product) }}</div>
+      <div class="release-summary"><Package />新版本 {{ candidate }}<small>{{ edition(candidate) }}</small></div>
       <fieldset class="changes">
         <legend class="sr-only">选择本次发布的功能</legend>
-        <label v-for="task in available" :key="task.id">
-          <input v-model="picked" type="checkbox" :value="task.id">
-          <span>{{ subject(task) }}</span>
-        </label>
+        <div v-for="task in available" :key="task.id" class="release-item">
+          <label>
+            <input v-model="picked" type="checkbox" :value="task.id">
+            <span>{{ subject(task) }}</span>
+          </label>
+          <details v-if="task.text !== subject(task)" class="original">
+            <summary>查看原文</summary>
+            <p>{{ task.text }}</p>
+          </details>
+        </div>
       </fieldset>
       <div class="release-footer">
         <span>{{ picked.length ? '已选 ' + picked.length + ' 项，发布不会自动更新项目' : '请勾选要发布的功能' }}</span>
-        <button class="primary" :disabled="busy || !picked.length" @click="previewRelease(product, tasks, picked)">
-          <Rocket />发布 {{ nextVersion(product) }}
+        <button class="primary" :disabled="busy || !picked.length" @click="publish">
+          <Rocket />发布 {{ candidate }}
         </button>
       </div>
     </template>
@@ -87,12 +97,12 @@ function update() {
     <li v-for="(entry, i) in history" :key="entry.version">
       <details>
         <summary>
-          <Package />{{ entry.version }}<small v-if="i === 0">最新</small>
+          <Package /><bdi>{{ entry.version }}</bdi><small v-if="i === 0">最新</small>
           <span>{{ entry.using.length ? entry.using.length + ' 个项目使用中' : '暂无项目使用' }}</span>
           <ChevronRight />
         </summary>
         <div class="version-notes">
-          <strong>本次更新</strong>
+          <strong>本次更新 · {{ edition(entry.version) }}</strong>
           <ul><li v-for="(change, index) in entry.changes" :key="index">{{ change.title }}</li></ul>
           <template v-if="entry.using.length">
             <strong>使用中的项目</strong>

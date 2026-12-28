@@ -17,8 +17,8 @@
 ## 给产品增加功能
 
 1. 在项目页的产品分组点「需求开发」。输入想要的功能，例如「缺货时提醒采购」，点「开始开发」。演示依次显示分析、开发、评审、测试，完成后进入「待发布」。
-2. 点需求旁的「去发布」，版本管理会只勾选这一项。也可以直接点「版本管理」，从已通过验证的需求中勾选本次内容。发布前可以调整选择。开发中的功能不会进入版本。
-3. 点带版本号的按钮，例如「发布 2.6.2」。示例自动建议下一个版本。展开版本记录可查包含的改动和使用中的项目。发布不会改变任何现场版本。
+2. 点需求旁的「去发布」，版本管理会只勾选这一项。也可以直接点「版本管理」，从已通过验证的需求中勾选本次内容。直接进入默认不选，返回时保留当前产品的选择。多行需求可以展开核对原文。开发中的功能不会进入版本。
+3. 点带版本号的按钮，例如「发布 2.6.2.0」。示例按产品当前的目标维护线建议[四段版本号](git-rules.md)。新线首发保留末尾的零，同线再发依次为 `2.6.2.1`、`2.6.2.2`。展开版本记录可查包含的改动和使用中的项目。发布不会改变任何现场版本。
 4. 要让现场用上新功能，另点「更新项目」，选择目标后开始更新。核对完成后，「交付项目」和对应项目的「部署记录」同步显示新版本。未选项目保持原版本。
 
 这是工作台原型的业务演示，状态变化使用本地样例。真实开发、构建、发布及现场更新仍按[阶段计划](../architecture/overview.md)接入。
@@ -44,7 +44,9 @@ npm run build
 
 ## 设计选型
 
-参考 [GitLab 的发布与部署划分](https://docs.gitlab.com/topics/release_your_application/)，在版本页区分产品发布与项目更新。沿用 Vue 3.5.48 的[多选绑定](https://vuejs.org/guide/essentials/forms)和 Element Plus 2.14.10 的[对话框](https://element-plus.org/en-US/component/dialog)（均为 MIT），复用已有选择、焦点和关闭行为。用独立版本记录替换从项目安装情况反推版本的只读列表，支持一个新版本尚未被任何项目采用。示例编号只用于展示，不引入发版引擎或制定产品版本规则。
+参考 [GitLab 的发布与部署划分](https://docs.gitlab.com/topics/release_your_application/)，在版本页区分产品发布与项目更新。沿用 Vue 3.5.48 的[多选绑定](https://vuejs.org/guide/essentials/forms)和 Element Plus 2.14.10 的[对话框](https://element-plus.org/en-US/component/dialog)（均为 MIT），复用已有选择、焦点和关闭行为。用独立版本记录替换从项目安装情况反推版本的只读列表，支持一个新版本尚未被任何项目采用。
+
+[npm 的 SemVer](https://github.com/npm/node-semver) 用三段数字表示正式版本，[NuGet 规范化](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)会省略末位零。原型只从示例产品的目标维护线和既有记录展示建议号，移除三段自增逻辑。正式编号将由 Release 服务统一分配，工作台只显示其结果。
 
 沿用[主仓技术选型](../architecture/technology.md)及 [LoopForge 的视觉约定](https://github.com/Tencent/LoopForge/blob/v0.4.6/design.md)。使用 [Vue 单文件组件](https://vuejs.org/api/sfc-spec.html)和 [Element Plus 抽屉](https://element-plus.org/en-US/component/drawer.html)提供页面和键盘交互。使用 [Lucide Vue](https://lucide.dev/guide/vue/) 的线性图标，保留[来源与许可](https://github.com/lucide-icons/lucide/blob/main/LICENSE)。主题色只用于品牌、明确的状态和主要操作。
 

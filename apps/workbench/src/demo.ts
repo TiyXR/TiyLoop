@@ -1,13 +1,16 @@
 import { reactive, ref } from 'vue'
 
+type MaintenanceLine = `${number}.${number}.${number}`
+export type Version = `${MaintenanceLine}.${number}`
+
 export interface Project {
   name: string
   machines: string[]
-  installations: string[]
+  installations: Version[]
 }
 
 export interface Release {
-  version: string
+  version: Version
   changes: { title: string; taskId?: number }[]
 }
 
@@ -15,6 +18,7 @@ export interface Product {
   name: string
   color: 'violet' | 'teal' | 'coral'
   projects: Project[]
+  releaseLine: MaintenanceLine
   releases: Release[]
   publishing?: Release
   updating?: string[]
@@ -22,38 +26,38 @@ export interface Product {
 
 export const products = reactive<Product[]>([
   {
-    name: '云仓管理', color: 'violet',
+    name: '云仓管理', color: 'violet', releaseLine: '2.6.2',
     projects: [
-      { name: '杭州中心仓', machines: ['一号工作台', '二号工作台'], installations: ['2.6.1', '2.6.0'] },
-      { name: '宁波配送仓', machines: ['出库工作台'], installations: ['2.6.0', '2.5.8'] },
-      { name: '苏州中转仓', machines: ['入库工作台'], installations: ['2.6.1', '2.5.8'] },
+      { name: '杭州中心仓', machines: ['一号工作台', '二号工作台'], installations: ['2.6.1.1', '2.6.1.0'] },
+      { name: '宁波配送仓', machines: ['出库工作台'], installations: ['2.6.1.0', '2.5.8.0'] },
+      { name: '苏州中转仓', machines: ['入库工作台'], installations: ['2.6.1.1', '2.5.8.0'] },
     ],
     releases: [
-      { version: '2.6.1', changes: [{ title: '库存明细显示批次号', taskId: 12 }] },
-      { version: '2.6.0', changes: [{ title: '支持多仓库存调拨' }] },
-      { version: '2.5.8', changes: [{ title: '优化出库单打印速度' }] },
+      { version: '2.6.1.1', changes: [{ title: '库存明细显示批次号', taskId: 12 }] },
+      { version: '2.6.1.0', changes: [{ title: '支持多仓库存调拨' }] },
+      { version: '2.5.8.0', changes: [{ title: '优化出库单打印速度' }] },
     ],
   },
   {
-    name: '门店助手', color: 'teal',
+    name: '门店助手', color: 'teal', releaseLine: '1.8.3',
     projects: [
-      { name: '湖滨店', machines: ['前台收银机'], installations: ['1.8.3', '1.8.2'] },
-      { name: '万象城店', machines: ['一号收银机', '二号收银机'], installations: ['1.8.2', '1.8.1'] },
+      { name: '湖滨店', machines: ['前台收银机'], installations: ['1.8.3.1', '1.8.3.0'] },
+      { name: '万象城店', machines: ['一号收银机', '二号收银机'], installations: ['1.8.3.0', '1.8.2.0'] },
     ],
     releases: [
-      { version: '1.8.3', changes: [{ title: '优化小票打印排版' }] },
-      { version: '1.8.2', changes: [{ title: '支持查询交班记录' }] },
-      { version: '1.8.1', changes: [{ title: '显示门店今日销售额' }] },
+      { version: '1.8.3.1', changes: [{ title: '优化小票打印排版' }] },
+      { version: '1.8.3.0', changes: [{ title: '支持查询交班记录' }] },
+      { version: '1.8.2.0', changes: [{ title: '显示门店今日销售额' }] },
     ],
   },
   {
-    name: '协同办公', color: 'coral',
+    name: '协同办公', color: 'coral', releaseLine: '3.1.4',
     projects: [
-      { name: '运营中心', machines: ['前台电脑'], installations: ['3.1.4', '3.1.3'] },
+      { name: '运营中心', machines: ['前台电脑'], installations: ['3.1.4.9', '3.1.4.8'] },
     ],
     releases: [
-      { version: '3.1.4', changes: [{ title: '支持按部门查询' }] },
-      { version: '3.1.3', changes: [{ title: '新增会议提醒' }] },
+      { version: '3.1.4.9', changes: [{ title: '支持按部门查询' }] },
+      { version: '3.1.4.8', changes: [{ title: '新增会议提醒' }] },
     ],
   },
 ])

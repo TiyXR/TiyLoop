@@ -14,7 +14,7 @@ const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
 const project = shallowRef<Project | null>(products[0].projects[0])
 const page = ref<Page>('tasks')
-const preselect = ref<number>()
+const releasePicks = ref<Record<string, number[]>>({})
 const query = ref('')
 const searchBox = ref<HTMLInputElement>()
 const searchOpen = ref(false)
@@ -83,7 +83,6 @@ function visit(target: Page) {
   } else if (target === 'features' || target === 'releases') {
     project.value = null
   }
-  preselect.value = undefined
   page.value = target
   query.value = ''
   searchOpen.value = false
@@ -140,7 +139,7 @@ function action(task: Task) {
   if (ready(task)) {
     product.value = task.product
     visit('releases')
-    preselect.value = task.id
+    releasePicks.value[task.product.name] = [task.id]
   } else if (task.state === 'needsMachine') {
     machine.value = ''
     chooseFor.value = task
@@ -233,7 +232,7 @@ function afterResume(task: Task) {
               :features="page === 'features'" :query="query" @action="action" @detail="detail = $event" @clear="visit('tasks')" />
           </template>
           <Versions v-else-if="page === 'releases' && product" :key="product.name" :product="product"
-            :tasks="visible" :preselect="preselect" @develop="visit('features')" />
+            v-model="releasePicks[product.name]" :tasks="visible" @develop="visit('features')" />
           <BusinessList v-else :key="page + (project?.name ?? '')" :page="page" :product="product" :project="project" @select="select"/>
         </div>
       </main>
