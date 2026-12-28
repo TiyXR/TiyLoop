@@ -6,6 +6,7 @@ import type { Line, Product, Version } from './demo'
 import { currentRelease, lineFor } from './maintenance'
 import { siteOf, summary } from './site-machines'
 import { edition, previewUpdate, updateBlock } from './release-preview'
+import { checkOf } from './release-combination'
 import { lineActivity } from './line-lock'
 
 const props = defineProps<{ product: Product; highlight?: Version }>()
@@ -17,7 +18,10 @@ const history = computed(() => props.product.releases.map(release => {
   const line = lineFor(props.product, release.version)
   const head = currentRelease(props.product, line)?.version
   return {
-    ...release, line, head, busy: lineActivity(props.product, line),
+    ...release, line, head, check: checkOf(release),
+    failed: props.product.projects.some(site => siteOf(site).devices.some(d =>
+      d.installed === release.version && d.fault?.kind === 'failed')),
+    busy: lineActivity(props.product, line),
     using: props.product.projects.filter(site => siteOf(site).devices.some(d =>
       d.installed === release.version && !d.fault)).map(site => site.name),
     canUpdate: (head === release.version || release.version.endsWith('.0')) &&
@@ -59,12 +63,19 @@ function update() {
         <summary>
           <Package /><bdi>{{ entry.version }}</bdi>
           <small v-if="entry.version === entry.head" :class="{ busy: entry.busy }">{{ entry.busy || '本线最新' }}</small>
-          <span>{{ entry.using.length ? entry.using.length + ' 个项目使用中' : '暂无项目使用' }}</span>
+          <span>{{ entry.using.length ? entry.using.length + ' 个项目使用中' : entry.failed ? '已安装，复测失败' : '暂无项目使用' }}</span>
           <ChevronRight />
         </summary>
         <div class="version-notes">
           <strong>本次更新 · {{ edition(entry.version) }}</strong>
           <ul><li v-for="(change, index) in entry.changes" :key="index">{{ change.title }}</li></ul>
+          <div v-if="entry.check" class="release-check">
+            <strong>发布依据（演示）</strong>
+            <div v-for="(item, index) in entry.check.items" :key="item.taskId">
+              第 {{ index + 1 }} 项 · {{ item.branch }} · {{ item.commit }} 已验收
+            </div>
+            <div>基线 {{ entry.check.base }} → {{ entry.check.commit }} · 组合检查通过，同稿构建</div>
+          </div>
           <template v-if="entry.using.length">
             <strong>使用中的项目</strong>
             <div>{{ entry.using.join('、') }}</div>

@@ -42,6 +42,8 @@
   flex: none;
   cursor: inherit;
 }
+.release-panel .release-error { color: var(--warning); font-size: 14px; margin-bottom: 12px; }
+.version-notes .release-check { margin: 12px 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .release-footer { border-top: 1px solid var(--hair); padding-top: 16px; }
 .release-footer span, .site-option span { font-size: 13px; color: var(--muted); }
 .history-heading { margin: 32px 0 6px; min-height: 38px; }

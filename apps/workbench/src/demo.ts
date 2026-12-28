@@ -200,6 +200,14 @@ function samples(): Task[] {
       progress: ['已完成开发', '评审通过', '测试通过'], result: '已验证按供应商筛选和清空筛选。' },
     { ...base, id: 12, text: '库存明细显示批次号', project: null, line: warehouse.lines[1], state: 'done', time: '周一',
       progress: ['已完成开发', '评审通过', '测试通过'], result: '批次号已在库存明细中显示。' },
+    { ...base, id: 15, text: '小票逐项显示折扣', product: shop, project: null, line: shop.lines[1], startVersion: '1.8.2.0',
+      state: 'done', time: '周一', progress: ['评审通过', '测试通过'], result: '每件商品下方显示折扣金额。' },
+    { ...base, id: 16, text: '导出小票折扣明细', product: shop, project: null, line: shop.lines[1], startVersion: '1.8.2.0',
+      state: 'done', time: '周一', progress: ['评审通过', '测试通过'], result: '导出顺序与小票折扣明细一致。' },
+    { ...base, id: 17, text: '小票仅显示折扣合计', product: shop, project: null, line: shop.lines[1], startVersion: '1.8.2.0',
+      state: 'done', time: '周一', progress: ['评审通过', '测试通过'], result: '只在小票底部显示折扣合计。' },
+    { ...base, id: 18, text: '小票金额取整', product: shop, project: null, line: shop.lines[1], startVersion: '1.8.2.0',
+      state: 'done', time: '周一', progress: ['评审通过', '测试通过'], result: '小票总额按元四舍五入。' },
   ]
 }
 

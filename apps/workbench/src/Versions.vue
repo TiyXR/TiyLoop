@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ArrowRight, CircleCheck, CircleDashed, Package, Rocket } from '@lucide/vue'
 import ReleaseHistory from './ReleaseHistory.vue'
 import { ready, subject, type Line, type Product, type Task } from './demo'
+import { baseline } from './release-combination'
 import { currentRelease } from './maintenance'
 import { lineActivity } from './line-lock'
 import { edition, nextVersion, previewRelease } from './release-preview'
@@ -14,13 +15,17 @@ const latest = computed(() => currentRelease(props.product, props.line))
 const candidate = computed(() => nextVersion(props.product, props.line))
 const available = computed(() => props.tasks.filter(ready))
 const justPublished = ref(false)
+const failure = ref('')
 
+watch(picked, () => { failure.value = '' })
 watch(latest, () => {
+  failure.value = ''
   justPublished.value = true
 })
 
 function publish() {
-  previewRelease(props.product, props.line, props.tasks, picked.value, () => { picked.value = [] })
+  previewRelease(props.product, props.line, props.tasks, picked.value,
+    () => { picked.value = [] }, reason => { failure.value = reason })
 }
 </script>
 
@@ -36,7 +41,11 @@ function publish() {
       </button>
     </template>
     <template v-else-if="available.length">
-      <div class="release-summary"><Package />新版本 {{ candidate }}<small>{{ edition(candidate) }}</small></div>
+      <div class="release-summary">
+        <Package />新版本 {{ candidate }}
+        <small>{{ edition(candidate) }}</small>
+        <small>基线 {{ baseline(product, line) }}</small>
+      </div>
       <fieldset class="changes">
         <legend class="sr-only">选择本次发布的功能</legend>
         <div v-for="task in available" :key="task.id" class="release-item">
@@ -50,8 +59,9 @@ function publish() {
           </details>
         </div>
       </fieldset>
+      <p v-if="failure" class="release-error" role="alert">{{ failure }}</p>
       <div class="release-footer">
-        <span>{{ picked.length ? '已选 ' + picked.length + ' 项，发布不会自动更新项目' : '请勾选要发布的功能' }}</span>
+        <span>已选 {{ picked.length }} 项 · 未选 {{ available.length - picked.length }} 项 · 不自动更新项目</span>
         <button class="primary" :disabled="!picked.length || !!lineActivity(product, line)" @click="publish">
           <Rocket />发布 {{ candidate }}
         </button>

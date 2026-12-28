@@ -1,5 +1,6 @@
+import { combine, recordCheck, type AcceptedChange } from './release-combination'
 import { blocked, install, siteOf, type Device } from './site-machines'
-import { ready, type Line, type Product, type Project, type Release, type Task, type Version } from './demo'
+import { ready, type Line, type Product, type Project, type Task, type Version } from './demo'
 import { compareNumbers, currentRelease, lineFor } from './maintenance'
 import { delay, writeLine } from './line-lock'
 
@@ -15,21 +16,26 @@ export function nextVersion(product: Product, line: Line): Version {
   return `${line.code}.${next}`
 }
 
-export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[], started: () => void) {
+export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[],
+  started: () => void, failed: (reason: string) => void) {
   const changes = tasks
     .filter(t => t.product === product && t.line === line && ready(t) && selected.includes(t.id))
     .map(t => ({ taskId: t.id, title: t.text }))
-  if (changes.length === selected.length) return publishChanges(product, line, changes, started)
+  if (changes.length !== selected.length) return failed('待发布内容有变化，请重新勾选。')
+  return publishChanges(product, line, changes, started, undefined, failed)
 }
 
-export function publishChanges(product: Product, line: Line, changes: Release['changes'],
-  started: () => void, published?: (version: Version) => void) {
+export function publishChanges(product: Product, line: Line, changes: AcceptedChange[],
+  started: () => void, published?: (version: Version) => void, failed?: (reason: string) => void) {
   if (!changes.length) return
   return writeLine(product, line, '发布', async () => {
-    const snapshot = { version: nextVersion(product, line), changes }
+    const combination = combine(product, line, changes)
+    if (typeof combination === 'string') return failed?.(combination)
+    const snapshot = { version: nextVersion(product, line), changes: combination.items }
     line.publishing = snapshot
     started()
     await delay(1500)
+    recordCheck(snapshot, combination)
     product.releases.push(snapshot)
     product.releases.sort((a, b) => compareNumbers(b.version, a.version))
     line.publishing = undefined
