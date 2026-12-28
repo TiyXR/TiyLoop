@@ -1,0 +1,176 @@
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const upstreamResponseLimit = 4 << 20
+
+var errInvalidBinding = errors.New("catalog: invalid development binding")
+
+type LoopForge struct {
+	origin  string
+	http    *http.Client
+	timeout time.Duration
+}
+
+// NewLoopForge accepts the configured internal origin of the native API.
+func NewLoopForge(origin string) (*LoopForge, error) {
+	base, err := url.Parse(origin)
+	if err != nil || (base.Scheme != "https" && base.Scheme != "http") ||
+		base.Hostname() == "" || base.User != nil || base.ForceQuery || base.RawQuery != "" ||
+		base.Fragment != "" || base.RawPath != "" || (base.Path != "" && base.Path != "/") {
+		return nil, errors.New("catalog: expected an HTTP(S) LoopForge origin")
+	}
+
+	return &LoopForge{
+		origin:  strings.TrimSuffix(base.String(), "/"),
+		timeout: 5 * time.Second,
+		http: &http.Client{
+			Transport:     &http.Transport{IdleConnTimeout: 90 * time.Second},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
+}
+
+type nativeProject struct {
+	reference
+	OwnerID    int64   `json:"ownerId"`
+	ArchivedAt *string `json:"archivedAt"`
+	Members    []struct {
+		UserID int64  `json:"userId"`
+		Role   string `json:"role"`
+	} `json:"members"`
+}
+
+func (p nativeProject) hasWritableMember(userID int64) bool {
+	if p.OwnerID == userID {
+		return true
+	}
+	for _, member := range p.Members {
+		if member.UserID == userID && !strings.EqualFold(strings.TrimSpace(member.Role), "viewer") {
+			return true
+		}
+	}
+	return false
+}
+
+type nativeRepository struct {
+	reference
+	ProjectID string `json:"projectId"`
+}
+
+type nativeRunner struct {
+	reference
+	OwnerID         int64  `json:"ownerUserId"`
+	Status          string `json:"status"`
+	CanUseInProject bool   `json:"canUseInProject"`
+}
+
+func (r nativeRunner) machine() machine {
+	// The native list does not establish desktop, account, workspace or disk readiness.
+	reason := "unverified"
+	switch {
+	case !r.CanUseInProject:
+		reason = "project_not_granted"
+	case r.Status == "offline":
+		reason = "offline"
+	}
+	return machine{reference: r.reference, State: "blocked", Reason: reason}
+}
+
+func (l *LoopForge) project(ctx context.Context, caller Caller, id string) (nativeProject, error) {
+	var project nativeProject
+	if !validNativeID(id) {
+		return project, errInvalidBinding
+	}
+	err := l.read(ctx, caller, "/api/projects/"+url.PathEscape(id), &project)
+	if err == nil && (project.ID != id || strings.TrimSpace(project.Name) == "") {
+		err = errors.New("catalog: invalid project response")
+	}
+	return project, err
+}
+
+func (l *LoopForge) repository(ctx context.Context, caller Caller, id string) (nativeRepository, error) {
+	var repository nativeRepository
+	if !validNativeID(id) {
+		return repository, errInvalidBinding
+	}
+	err := l.read(ctx, caller, "/api/repositories/"+url.PathEscape(id), &repository)
+	if err == nil && (repository.ID != id || strings.TrimSpace(repository.Name) == "" || repository.ProjectID == "") {
+		err = errors.New("catalog: invalid repository response")
+	}
+	return repository, err
+}
+
+func (l *LoopForge) runners(ctx context.Context, caller Caller, projectID string) ([]nativeRunner, error) {
+	var runners []nativeRunner
+	query := url.Values{"projectId": {projectID}}
+	err := l.read(ctx, caller, "/api/runners?"+query.Encode(), &runners)
+	if errors.Is(err, errInvalidBinding) {
+		return nil, errors.New("catalog: runner list unavailable")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if runners == nil {
+		return nil, errors.New("catalog: invalid runner list")
+	}
+	seen := make(map[string]bool, len(runners))
+	for _, runner := range runners {
+		if runner.ID == "" || strings.TrimSpace(runner.Name) == "" || seen[runner.ID] {
+			return nil, errors.New("catalog: invalid runner record")
+		}
+		seen[runner.ID] = true
+	}
+	return runners, nil
+}
+
+func validNativeID(id string) bool {
+	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\")
+}
+
+func (c Caller) sessionCookie() *http.Cookie {
+	return &http.Cookie{Name: "agentflow_user", Value: c.LoopForgeSession}
+}
+
+func (l *LoopForge) read(ctx context.Context, caller Caller, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.origin+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.AddCookie(caller.sessionCookie())
+	resp, err := l.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+		body, err := io.ReadAll(io.LimitReader(resp.Body, upstreamResponseLimit+1))
+		if err != nil {
+			return err
+		}
+		if len(body) > upstreamResponseLimit {
+			return errors.New("catalog: upstream response exceeds limit")
+		}
+		return json.Unmarshal(body, out)
+	case http.StatusUnauthorized:
+		return ErrAuthenticationRequired
+	case http.StatusForbidden:
+		return ErrProductNotFound
+	case http.StatusNotFound:
+		return errInvalidBinding
+	default:
+		return errors.New("catalog: upstream read failed")
+	}
+}

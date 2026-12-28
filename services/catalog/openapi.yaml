@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: TiyLoop Catalog
+  version: 1.0.0
+paths:
+  /api/catalog/v1/products/{productId}/development-context:
+    get:
+      operationId: getDevelopmentContext
+      summary: Read the caller's development context for one product
+      description: >
+        Requires a verified user session or Task user delegation at the trusted
+        application entry point. Reads the visible product's development
+        project and repository and the caller's personal development machines.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Current development context
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevelopmentContext'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          $ref: '#/components/responses/InvalidConfiguration'
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+components:
+  headers:
+    NoStore:
+      required: true
+      schema:
+        type: string
+        const: no-store
+  responses:
+    AuthenticationRequired:
+      description: Missing, expired or invalid session or user delegation
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthenticationRequired'
+    ProductNotFound:
+      description: Product absent or inaccessible
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProductNotFound'
+    InvalidConfiguration:
+      description: Visible product has missing or invalid development references
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/InvalidConfiguration'
+    CatalogUnavailable:
+      description: Trusted identity, binding lookup or upstream facts could not be verified
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogUnavailable'
+  schemas:
+    DevelopmentContext:
+      type: object
+      additionalProperties: false
+      required:
+        - source
+        - productId
+        - developmentProject
+        - repository
+        - canDevelop
+        - defaultMachineId
+        - machines
+      properties:
+        source:
+          type: string
+          enum: [demo, live]
+          description: Server-selected data source. This handler serves live protocol responses.
+        productId:
+          type: string
+          minLength: 1
+        developmentProject:
+          $ref: '#/components/schemas/Reference'
+        repository:
+          $ref: '#/components/schemas/Reference'
+        canDevelop:
+          type: boolean
+          description: The caller has writable membership in the native development project.
+        defaultMachineId:
+          type: [string, 'null']
+          description: An ID in machines even if blocked, or null when no listed machine is the personal default.
+        machines:
+          type: array
+          description: Current caller's bound local development machines, sorted by ID. Empty for a read-only caller.
+          items:
+            $ref: '#/components/schemas/Machine'
+    Reference:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+    Machine:
+      type: object
+      additionalProperties: false
+      required: [id, name, state]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          enum: [selectable, blocked]
+        reason:
+          type: string
+          enum:
+            - project_not_granted
+            - offline
+            - desktop_unavailable
+            - account_unavailable
+            - workspace_unavailable
+            - insufficient_space
+            - unverified
+      if:
+        properties:
+          state:
+            const: blocked
+      then:
+        required: [reason]
+      else:
+        not:
+          required: [reason]
+    AuthenticationRequired:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          const: authentication_required
+    ProductNotFound:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          const: product_not_found
+    InvalidConfiguration:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          enum:
+            - development_project_unconfigured
+            - repository_unconfigured
+            - development_binding_invalid
+    CatalogUnavailable:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          const: catalog_unavailable
