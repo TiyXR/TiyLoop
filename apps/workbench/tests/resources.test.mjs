@@ -2,6 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { open } from './preview.mjs'
 
+async function selectSite(page, task) {
+  await task.getByRole('button', { name: '选择现场机器' }).click()
+  await page.locator('.choice').first().click()
+  await page.getByRole('button', { name: '继续处理' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+}
+
 async function setup(t, width) {
   const ui = await open(t, width)
   const { page, button } = ui
@@ -41,6 +48,7 @@ test('单次选用测试工作站，现场机器只接收指令，下一单仍�
   await selected('测试工作站')
   assert.equal(await box('描述问题').inputValue(), title)
   await button('开始处理').click()
+  await selectSite(page, row(title))
   await selected('开发主机')
   await page.clock.fastForward(2100)
   await row(title).getByText('正在修复').waitFor()
@@ -134,6 +142,7 @@ test('移除已选和默认绑定不改派，草稿、状态筛选及历史仍�
   await button('杭州中心仓').click()
   await pick('开发主机')
   await button('开始处理').click()
+  await selectSite(page, row('原草稿'))
   await row('原草稿').getByText('正在调查').waitFor()
 })
 
@@ -142,6 +151,7 @@ test('正在使用的执行机不能删除，执行结束可移除，任务仍�
   await pick('测试工作站')
   await box('描述问题').fill('检查库存')
   await button('开始处理').click()
+  await selectSite(page, row('检查库存'))
   assert.equal(await row('检查库存').getByRole('combobox').count(), 0)
   await manage()
   const remove = button('删除绑定，测试工作站')
@@ -194,6 +204,7 @@ test('同线先发了其他补丁，旧修复重新核对前须确认已变化�
   await pick('测试工作站')
   await box('描述问题').fill(fresh)
   await button('开始处理').click()
+  await selectSite(page, row(fresh))
   await page.clock.fastForward(2100)
   await row(fresh).getByText('正在修复').waitFor()
   await page.clock.fastForward(5100)

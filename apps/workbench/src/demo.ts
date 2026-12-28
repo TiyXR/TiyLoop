@@ -1,3 +1,4 @@
+import { reported } from './site-machines'
 import { reactive, ref } from 'vue'
 import { currentRelease, lineFor } from './maintenance'
 import { delay, writeLine } from './line-lock'
@@ -52,6 +53,7 @@ export const products = reactive<Product[]>([
     lines: [{ code: '1.8.3', base: '1.8.2.0' }, { code: '1.8.2' }],
     projects: [
       { name: '湖滨店', machines: ['前台收银机'], installations: ['1.8.3.1', '1.8.3.0'] },
+      { name: '新城店', machines: [], installations: ['1.8.3.0'] },
       { name: '万象城店', machines: ['一号收银机', '二号收银机'], installations: ['1.8.3.0', '1.8.2.0'] },
     ],
     releases: [
@@ -94,7 +96,8 @@ export interface Task extends Draft {
 }
 
 export function isDelivery(task: Task) {
-  return task.state === 'needsRepair' || task.state === 'needsPatch' || task.state === 'needsUpdate'
+  return (task.state === 'needsMachine' && !!task.project && task.project.machines.length <= 1) ||
+    task.state === 'needsRepair' || task.state === 'needsPatch' || task.state === 'needsUpdate'
 }
 
 export function needsAction(task: Task) {
@@ -103,7 +106,7 @@ export function needsAction(task: Task) {
 
 export function recheckReason(task: Task) {
   if (!task.project || !task.startVersion || task.fix?.version) return ''
-  if (task.project.installations[0] !== task.startVersion) return '现场版本已变化'
+  if (reported(task)?.installed !== task.startVersion) return '现场版本已变化'
   const line = lineFor(task.product, task.startVersion)
   return task.state === 'needsPatch' && currentRelease(task.product, line)?.version !== task.fix?.base
     ? '版本有变化，需重新验证修复' : ''
@@ -184,6 +187,9 @@ function samples(): Task[] {
     { ...base, id: 13, text: '库存明细看不到批次号', project: ningbo, time: '昨天', state: 'needsUpdate',
       machine: '出库工作台', startVersion: '2.6.1.0', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
       progress: ['已核对现场版本 2.6.1.0', '已有补丁 2.6.1.1 包含修复'] },
+    { ...base, id: 14, text: '查看库存时批次号缺失', time: '昨天', state: 'needsUpdate',
+      machine: '二号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
+      progress: ['已有补丁 2.6.1.1 包含修复', '已核实装有 2.6.1.1，待原机复测'] },
     { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'waiting', time: '昨天',
       progress: ['已确认分组方式', '等待排期'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
@@ -201,13 +207,14 @@ export function retest(task: Task, version: Version) {
   task.state = 'working'
   task.progress.push('正在原机复测')
   window.setTimeout(() => {
-    const site = task.project
-    if (!site || !task.machine || !site.machines.includes(task.machine) ||
-        site.installations[0] !== version || task.product.updating?.sites.includes(site.name)) {
+    const device = reported(task)
+    if (!device || device.changing || device.fault || device.installed !== version) {
       task.state = 'failed'
       task.result = '现场版本或机器发生变化，未能确认复测结果。'
       return
     }
+    device.check = '原机复测通过'
+    device.history.unshift(version + ' · 原机复测通过 · ' + subject(task))
     task.state = 'done'
     task.progress.push('原机复测通过')
     task.result = (task.localFix ? task.localFix + '，无需发版。' : '') + version + ' 已生效，按原步骤复测通过。'
@@ -216,10 +223,21 @@ export function retest(task: Task, version: Version) {
 
 export async function investigate(task: Task) {
   const site = task.project!
-  const version = site.installations[0]
+  if (!task.machine && site.machines.length === 1) task.machine = site.machines[0]
+  const device = reported(task)
+  if (!device) {
+    task.state = 'needsMachine'
+    task.progress.push('已收到问题')
+    return
+  }
+  if (device.changing || device.fault) {
+    task.state = 'failed'
+    task.result = '请在部署记录核对' + device.name + '后重新处理。'
+    return
+  }
+  const version = device.installed
   task.state = 'working'
   task.startVersion = version
-  task.machine ??= site.machines[0]
   task.progress.push(task.execution.name + ' 已请求现场采集', '正在调查')
   if (task.localFix) {
     await delay(3500)
@@ -234,7 +252,8 @@ export async function investigate(task: Task) {
 export async function repair(task: Task) {
   const version = task.startVersion!
   const line = lineFor(task.product, version)
-  if (task.project!.installations[0] !== version) {
+  const device = reported(task)
+  if (!device || device.changing || device.fault || device.installed !== version) {
     task.state = 'needsRepair'
     return
   }

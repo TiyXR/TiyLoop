@@ -51,7 +51,7 @@ test('原问题发布一次，只包含此次修复。更新原项目后等原�
   await row(crash).getByText('已解决').waitFor()
   await button('版本管理').click()
   await button('交付项目').click()
-  assert.deepEqual(await page.locator('.business-list span').allTextContents(), ['2.6.1.2', '2.6.1.0', '2.6.1.1'])
+  assert.deepEqual(await page.locator('.business-list span').allTextContents(), ['部分完成 1/2', '2.6.1.0', '2.6.1.1'])
 })
 
 test('复用现成补丁和调整本机设置都不另发版本', async t => {
@@ -88,7 +88,7 @@ test('版本页已装补丁，回到原问题只复测，不重复安装', async
   await tick(1500)
   await row(batch).getByText('已解决').waitFor()
   await button('部署记录').click()
-  assert.equal(await page.locator('summary').filter({ hasText: '2.6.1.1' }).count(), 1)
+  assert.equal(await page.locator('summary').filter({ hasText: '2.6.1.1' }).filter({ hasText: '当前使用' }).count(), 1)
 })
 
 test('待办从现场维护线最新版本打补丁，已过时的修复须重新验证', async t => {
