@@ -22,6 +22,10 @@ const machineReasons: Record<string, string> = {
 const errors: Record<string, string> = {
   authentication_required: '会话已失效，请在 TiyLoop 重新登录',
   actor_changed: '当前账号已变化，请重新核对会话',
+  invalid_enrollment_confirmation: '登记信息无法确认',
+  origin_forbidden: '登记信息无法确认',
+  enrollment_forbidden: '当前账号暂不能确认此项登记',
+  enrollment_conflict: '登记目标已变化',
   product_not_found: '当前产品不可用',
   development_project_unconfigured: '请先关联研发项目',
   repository_unconfigured: '请先关联代码仓库',
@@ -121,7 +125,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, method: 'GET' | 'POST', init?: RequestInit, allowCreated = false) {
+export async function request(path: string, method: 'GET' | 'POST', init?: RequestInit, allowCreated = false) {
   const timeout = AbortSignal.timeout(40_000)
   const response = await fetch(path, {
     method, credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...init,
@@ -140,21 +144,23 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit,
   return data
 }
 
-export async function getVisibleProduct(productId: string, signal: AbortSignal) {
+export async function getProductSelection(productId: string, signal: AbortSignal) {
   const { products, actorId } = await request('/api/catalog/v1/products', 'GET', { signal })
   if (typeof actorId !== 'string' || !/^[1-9][0-9]*$/.test(actorId)) {
     throw new ApiError('暂无法核对当前账号，请刷新后重试。', 503, 'actor_unverified')
   }
   if (!Array.isArray(products)) throw new Error('无法核对产品列表')
   const matches = products.filter((item: { id?: unknown } | null) => item?.id === productId)
-  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404, 'product_not_found')
+  if (matches.length === 0) return { actorId, name: undefined }
   const name: unknown = matches[0]?.name
   if (matches.length !== 1 || typeof name !== 'string' || !name.trim()) throw new Error('无法核对产品列表')
   return { name: name.trim(), actorId }
 }
 
-export async function getContext(scope: ProductScope): Promise<DevelopmentContext> {
-  const data = await request('/api/catalog/v1/products/' + scope.productId + '/development-context', 'GET')
+export async function getContext(
+  scope: Pick<ProductScope, 'productId' | 'source'>, signal?: AbortSignal,
+): Promise<DevelopmentContext> {
+  const data = await request('/api/catalog/v1/products/' + scope.productId + '/development-context', 'GET', { signal })
   if (data.productId !== scope.productId || data.source !== scope.source ||
       typeof data.canDevelop !== 'boolean' || !Array.isArray(data.machines)) {
     throw new Error('研发范围与当前入口不一致，请重新核对')

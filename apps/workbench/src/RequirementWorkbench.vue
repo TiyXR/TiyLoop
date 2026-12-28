@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Moon, Sun } from '@lucide/vue'
 import Composer from './Composer.vue'
+import EnrollmentPanel from './EnrollmentPanel.vue'
+import type { EnrollmentTicket } from './enrollment-api'
 import TaskDetail from './TaskDetail.vue'
 import type { Draft } from './demo'
 import {
@@ -9,7 +11,10 @@ import {
   type DevelopmentContext, type ProductScope, type Requirement,
 } from './requirement-api'
 
-const { scope, deferTaskRead } = defineProps<{ scope: ProductScope; deferTaskRead?: boolean }>()
+const { scope, deferTaskRead, initialContext, enrollmentPending } = defineProps<{
+  scope: ProductScope; deferTaskRead?: boolean; initialContext?: DevelopmentContext
+  enrollmentPending?: Map<string, EnrollmentTicket>
+}>()
 const emit = defineEmits<{ scopeDenied: [status: number, message: string]; actorChanged: []; signOut: [] }>()
 const drafts = new Map<string, Draft>()
 const legacyStorageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
@@ -34,7 +39,13 @@ function saveSubmission(submission: SavedSubmission) {
   sessionStorage.setItem(storageKey, JSON.stringify(submission))
 }
 const recoveryHint = '本页没有原提交键，请联系 TiyLoop 管理员核对原单。'
-const context = ref<DevelopmentContext>()
+const context = ref(initialContext)
+const productName = ref(scope.name)
+const enrollmentOpen = ref(false)
+const enrollmentStatus = ref(initialContext ? '研发登记已确认。' : '')
+const bindingPending = computed(() => scope.source === 'live' && enrollmentPending?.get(scope.actorId)?.mode === 'bind')
+const canEnroll = computed(() => scope.source === 'live' && !!enrollmentPending && !loadingContext.value &&
+  (bindingPending.value || context.value?.canDevelop === true && context.value.machines.length === 0))
 const loadingContext = ref(false)
 const contextError = ref('')
 const task = ref<Requirement>()
@@ -172,7 +183,7 @@ onMounted(() => {
     }
   } catch { /* Keep unrecognized stored submissions locked. */ }
   if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + (submissionKey.value ? '' : recoveryHint)
-  void loadContext()
+  if (!initialContext) void loadContext()
   if (!deferTaskRead) void refresh()
 })
 
@@ -241,6 +252,14 @@ async function submit(draft: Draft, accepted: () => void) {
   } finally {
     submitting.value = false
   }
+}
+
+function bindingSaved(name: string, nextContext: DevelopmentContext) {
+  productName.value = name
+  context.value = nextContext
+  contextError.value = ''
+  enrollmentStatus.value = '已绑定为个人默认执行机。'
+  enrollmentOpen.value = false
 }
 
 function showTask(result: Requirement, key: string) {
@@ -320,7 +339,7 @@ async function recoverLegacy() {
     <div class="workspace">
       <header class="topbar">
         <nav class="breadcrumbs" aria-label="当前位置">
-          <span>平台</span><ChevronRight /><span>{{ scope.name }}</span>
+          <span>平台</span><ChevronRight /><span>{{ productName }}</span>
         </nav>
         <span class="mode">{{ scope.source === 'demo' ? '合成接口' : '真实接口' }}</span>
         <button v-if="scope.source === 'live'" class="text-link" @click="emit('signOut')">退出登录</button>
@@ -333,7 +352,17 @@ async function recoverLegacy() {
           <div class="heading"><h1>需求开发</h1></div>
           <p class="line-bar">维护线 {{ scope.maintenanceLine }}</p>
           <Composer v-if="!taskId" draft-id="verification" :drafts="drafts" :project="false"
-            :verification="verification" :locked="uncertain || checking" @submit="submit" />
+            :verification="verification" :locked="uncertain || checking" @submit="submit">
+            <template #machine-help>
+              <button v-if="canEnroll" type="button" class="text-link enroll-machine" @click="enrollmentOpen = true">
+                {{ bindingPending ? '重新核对登记结果' : '核对可登记的执行机' }}
+              </button>
+            </template>
+          </Composer>
+          <button v-if="taskId && canEnroll" type="button" class="text-link enroll-machine" @click="enrollmentOpen = true">
+            {{ bindingPending ? '重新核对登记结果' : '核对可登记的执行机' }}
+          </button>
+          <p v-if="enrollmentStatus" class="notice verification-notice" role="status">{{ enrollmentStatus }}</p>
           <p v-if="notice" class="notice verification-notice" role="status">{{ notice }}</p>
           <button v-if="uncertain && canRecover && !taskId" class="text-link" :disabled="checking || submitting"
             @click="recover()">核对原单</button>
@@ -366,9 +395,13 @@ async function recoverLegacy() {
         </div>
       </main>
     </div>
+    <EnrollmentPanel v-if="enrollmentOpen && scope.source === 'live' && enrollmentPending" mode="bind"
+      :product-id="scope.productId" :actor-id="scope.actorId" :pending="enrollmentPending"
+      @close="enrollmentOpen = false" @saved="bindingSaved" @actor-changed="$emit('actorChanged')"
+      @expired="$emit('scopeDenied', 401, $event)" />
     <TaskDetail :open="detail && !!task" @close="detail = false">
       <article v-if="task" class="requirement-detail">
-        <p class="detail-path">{{ scope.name }} / 维护线 {{ scope.maintenanceLine }}</p>
+        <p class="detail-path">{{ productName }} / 维护线 {{ scope.maintenanceLine }}</p>
         <p v-if="task.startVersion" class="detail-path">验证起点 {{ task.startVersion }}</p>
         <h2>{{ task.description }}</h2>
         <div class="result">
@@ -392,5 +425,6 @@ async function recoverLegacy() {
 .requirement-workbench .line-bar { margin-bottom: 12px; }
 .requirement-workbench .verification-notice { color: var(--warning); margin-top: 12px; }
 .requirement-workbench .refresh { z-index: 2; flex: none; }
+.enroll-machine { align-self: flex-start; margin: 4px 6px; }
 .requirement-detail { overflow-wrap: anywhere; }
 </style>

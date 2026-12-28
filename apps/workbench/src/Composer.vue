@@ -95,6 +95,7 @@ function submit() {
       </li>
     </ul>
     <p v-if="unavailable" class="validation" role="alert">{{ unavailable }}。</p>
+    <slot name="machine-help" />
     <div class="composer-actions">
       <input v-if="!verification" ref="picker" type="file" multiple hidden @change="attach">
       <button v-if="!verification" type="button" class="soft-btn" aria-label="添加附件" @click="picker?.click()">
