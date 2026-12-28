@@ -5,20 +5,40 @@ import Composer from './Composer.vue'
 import TaskDetail from './TaskDetail.vue'
 import type { Draft } from './demo'
 import {
-  ApiError, getContext, getRequirement, statuses, submitRequirement,
+  ApiError, getContext, getRequirement, recoverRequirement, statuses, submitRequirement,
   type DevelopmentContext, type ProductScope, type Requirement,
 } from './requirement-api'
 
 const { scope } = defineProps<{ scope: ProductScope }>()
 const drafts = new Map<string, Draft>()
 const storageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
-const submissionPending = 'pending:'
-const recoveryHint = '请联系 TiyLoop 管理员核对原提交人和原单。'
+interface SavedSubmission {
+  key: string
+  id?: string
+}
+
+function readSubmission(stored: string): Partial<SavedSubmission> {
+  // Older builds stored a bare task ID or a pending marker.
+  if (/^[A-Za-z0-9_-]+$/.test(stored)) return { id: stored }
+  if (stored === 'pending:') return {}
+  const value = JSON.parse(stored) as Partial<SavedSubmission> | null
+  if (typeof value?.key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value.key)) return {}
+  return {
+    key: value.key,
+    id: typeof value.id === 'string' && /^[A-Za-z0-9_-]+$/.test(value.id) ? value.id : undefined,
+  }
+}
+
+function saveSubmission(submission: SavedSubmission) {
+  sessionStorage.setItem(storageKey, JSON.stringify(submission))
+}
+const recoveryHint = '本页没有原提交键，请联系 TiyLoop 管理员核对原单。'
 const context = ref<DevelopmentContext>()
 const loadingContext = ref(false)
 const contextError = ref('')
 const task = ref<Requirement>()
 const taskId = ref('')
+const submissionKey = ref('')
 const detail = ref(false)
 const submitting = ref(false)
 const checking = ref(false)
@@ -40,6 +60,9 @@ const verification = computed(() => ({
       scope.source === 'demo' ? '当前使用合成接口，提交已停用' :
       !context.value.machines.length ? '请先绑定本地执行机' : undefined),
 }))
+const canRecover = computed(() => scope.source === 'live' && !!context.value && !!submissionKey.value)
+const canContinue = computed(() => canRecover.value && context.value?.canDevelop &&
+  task.value?.submissionNotDispatched && !notice.value)
 const subject = computed(() => task.value?.description.split('\n').find(line => line.trim())?.trim() ?? '')
 
 async function loadContext() {
@@ -77,11 +100,16 @@ async function refresh() {
 
 onMounted(async () => {
   try {
-    const stored = sessionStorage.getItem(storageKey) ?? ''
-    uncertain.value = stored === submissionPending
-    if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + recoveryHint
-    else taskId.value = stored
-  } catch { /* Submission checks session storage before sending. */ }
+    const stored = sessionStorage.getItem(storageKey)
+    if (stored !== null) {
+      uncertain.value = true
+      const submission = readSubmission(stored)
+      submissionKey.value = submission.key ?? ''
+      taskId.value = submission.id ?? ''
+      uncertain.value = !taskId.value
+    }
+  } catch { /* Keep unrecognized stored submissions locked. */ }
+  if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + (submissionKey.value ? '' : recoveryHint)
   await loadContext()
   if (context.value) await refresh()
 })
@@ -113,7 +141,8 @@ async function submit(draft: Draft, accepted: () => void) {
     }
     const key = globalThis.crypto.randomUUID()
     try {
-      sessionStorage.setItem(storageKey, submissionPending)
+      saveSubmission({ key })
+      submissionKey.value = key
     } catch {
       notice.value = '当前浏览器无法保留回查位置，请启用本站会话存储'
       return
@@ -124,25 +153,56 @@ async function submit(draft: Draft, accepted: () => void) {
       result = await submitRequirement(scope, key, input)
     } catch (error) {
       if (error instanceof ApiError && error.rejectedBeforeSubmission) {
-        try { sessionStorage.removeItem(storageKey) } catch { /* A later refresh will keep the submission blocked. */ }
+        try {
+          sessionStorage.removeItem(storageKey)
+          submissionKey.value = ''
+        } catch {
+          uncertain.value = true
+        }
         notice.value = error.message
         await loadContext()
       } else {
         uncertain.value = true
-        notice.value = '提交结果待核对，暂无任务编号。' + recoveryHint
+        notice.value = '提交结果待核对，暂无任务编号。'
       }
       return
     }
-    task.value = result
-    taskId.value = result.id
-    try {
-      sessionStorage.setItem(storageKey, result.id)
-    } catch {
-      notice.value = '原任务已受理，本页可以回查，浏览器未保存刷新位置'
-    }
+    receive(result, key)
     accepted()
   } finally {
     submitting.value = false
+  }
+}
+
+function receive(result: Requirement, key: string) {
+  task.value = result
+  taskId.value = result.id
+  uncertain.value = false
+  notice.value = ''
+  try {
+    saveSubmission({ key, id: result.id })
+  } catch {
+    notice.value = '已取得原任务，本页可以回查，浏览器未保存刷新位置'
+  }
+}
+
+async function recover(continueIfUnsent = false) {
+  if (!canRecover.value || submitting.value || checking.value ||
+      (continueIfUnsent ? !canContinue.value : !uncertain.value || !!taskId.value)) return
+  const key = submissionKey.value
+  checking.value = true
+  try {
+    receive(await recoverRequirement(scope, key, taskId.value || undefined, continueIfUnsent), key)
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+      task.value = undefined
+      detail.value = false
+      notice.value = error.status === 404 ? '当前会话查不到原单，提交结果仍待核对。' : error.message
+    } else {
+      notice.value = '暂无法核对原单，请稍后再查。'
+    }
+  } finally {
+    checking.value = false
   }
 }
 </script>
@@ -166,6 +226,8 @@ async function submit(draft: Draft, accepted: () => void) {
           <Composer v-if="!taskId" draft-id="verification" :drafts="drafts" :project="false"
             :verification="verification" :locked="uncertain" @submit="submit" />
           <p v-if="notice" class="notice verification-notice" role="status">{{ notice }}</p>
+          <button v-if="uncertain && canRecover && !taskId" class="text-link" :disabled="checking || submitting"
+            @click="recover()">核对原单</button>
           <button v-if="contextError" class="text-link" :disabled="loadingContext || submitting"
             @click="loadContext">重新核对研发范围</button>
           <section v-if="taskId && context" class="task-list" aria-label="验证任务">
@@ -180,12 +242,13 @@ async function submit(draft: Draft, accepted: () => void) {
                     <span class="row-sub" role="status">{{ statuses[task.status] }}{{ task.blocker ? ' · ' + task.blocker : '' }}</span>
                   </span>
                 </button>
+                <button v-if="canContinue" class="inline-action" :disabled="checking" @click="recover(true)">继续提交</button>
                 <button class="text-link refresh" :disabled="checking" @click="refresh">刷新状态</button>
               </li>
             </ul>
             <button v-else class="text-link" :disabled="checking" @click="refresh">刷新状态</button>
-            <p v-if="task?.submissionNotDispatched" class="notice verification-notice">
-              当前入口无法核实原提交人。{{ recoveryHint }}
+            <p v-if="task?.submissionNotDispatched && !submissionKey" class="notice verification-notice">
+              {{ recoveryHint }}
             </p>
           </section>
         </div>

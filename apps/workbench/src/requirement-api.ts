@@ -117,7 +117,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, method: 'GET' | 'POST', init?: RequestInit) {
+async function request(path: string, method: 'GET' | 'POST', init?: RequestInit, allowCreated = false) {
   const response = await fetch(path, {
     method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
     signal: AbortSignal.timeout(40_000), ...init,
@@ -129,7 +129,7 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit)
     throw new ApiError(message(errors, code) ??
       (response.status === 401 ? errors.authentication_required : '请求暂不可用'), response.status, code)
   }
-  if (!data || (response.status !== 200 && (method !== 'POST' || response.status !== 201))) {
+  if (!data || (response.status !== 200 && (!allowCreated || response.status !== 201))) {
     throw new Error('暂无法核对响应')
   }
   return data
@@ -188,10 +188,20 @@ export async function getRequirement(scope: ProductScope, id: string) {
   return readTask(await request(taskPath(id), 'GET'), scope, id)
 }
 
-export async function submitRequirement(scope: ProductScope, key: string, input: Input) {
+function postRequirement(scope: ProductScope, key: string, body: Input | { mode: 'recover'; continueIfUnsent?: true },
+  allowCreated: boolean) {
   if (scope.source !== 'live') throw new Error('当前为合成接口验证')
-  return readTask(await request('/api/task/v1/products/' + scope.productId + '/requirements', 'POST', {
+  return request('/api/task/v1/products/' + scope.productId + '/requirements', 'POST', {
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify(input),
-  }), scope)
+    body: JSON.stringify(body),
+  }, allowCreated)
+}
+
+export async function submitRequirement(scope: ProductScope, key: string, input: Input) {
+  return readTask(await postRequirement(scope, key, input, true), scope)
+}
+
+export async function recoverRequirement(scope: ProductScope, key: string, id: string | undefined, continueIfUnsent: boolean) {
+  const body = continueIfUnsent ? { mode: 'recover', continueIfUnsent: true } as const : { mode: 'recover' } as const
+  return readTask(await postRequirement(scope, key, body, false), scope, id)
 }

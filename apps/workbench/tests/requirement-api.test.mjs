@@ -7,6 +7,8 @@ const origin = 'https://workbench.invalid'
 const catalog = '/api/catalog/v1/products/sample/development-context'
 const submit = '/api/task/v1/products/sample/requirements'
 const task = '/api/task/v1/tasks/original-task'
+const storageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
+const savedSubmission = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), storageKey)
 const scope = 'data-product-id="sample" data-product-name="验证产品" data-maintenance-line="2.6.1"'
 const settings = {
   source: 'live', productId: 'sample', canDevelop: true, defaultMachineId: 'local-runner',
@@ -63,13 +65,15 @@ async function open(t, { mode = 'live', width = 1200, reply } = {}) {
 
 test('只提交一次并回查同一任务，状态和起始版本以 Task 返回为准', async t => {
   let result = record
+  let key
   const { page, traffic, button, input } = await open(t, {
     width: 320,
     reply: async (route, request, path) => {
       if (path === catalog) return route.fulfill({ json: settings })
       if (path === task) return route.fulfill({ json: result })
       assert.equal(request.method(), 'POST')
-      assert.match(request.headers()['idempotency-key'], /^[a-z0-9-]+$/)
+      key = request.headers()['idempotency-key']
+      assert.match(key, /^[a-z0-9-]+$/)
       assert.deepEqual(request.postDataJSON(), {
         description: record.description, acceptanceCriteria: record.acceptanceCriteria,
         maintenanceLine: '2.6.1', executionBindingId: 'test-runner',
@@ -95,6 +99,7 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
     submit.click()
   })
   await page.getByText('已受理', { exact: true }).waitFor()
+  assert.deepEqual(await savedSubmission(page), { key, id: record.id })
   assert.equal(await page.getByRole('dialog').count(), 0)
   const details = button('查看详情，检查示例配置')
   await details.press('Enter')
@@ -110,8 +115,7 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
   result = { ...record, status: 'blocked', blocker: 'submission_not_dispatched', startVersion: '2.6.1.0' }
   await button('刷新状态').click()
   await page.getByText(/尚未派发/).waitFor()
-  await page.getByText(/无法核实原提交人/).waitFor()
-  assert.equal(await button('继续提交').count(), 0)
+  await button('继续提交').waitFor()
   result = { ...record, status: 'passed', startVersion: '2.6.1.0', result: { summary: '检查符合要求' } }
   await button('刷新状态').click()
   await page.getByText('验证通过', { exact: true }).waitFor()
@@ -157,18 +161,47 @@ for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来�
   })
 }
 
-test('响应丢失后保留待核对状态，重载不重发', async t => {
+test('回执丢失后重载无写入，另一会话查无后仍锁定，原会话用同键找回', async t => {
+  let key
+  let actor = 'A'
+  let posts = 0
   const { page, button, input, traffic } = await open(t, {
-    reply: (route, request, path) => path === catalog ? route.fulfill({ json: settings }) : route.abort('failed'),
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === task) return route.fulfill({ json: record })
+      posts++
+      if (posts === 1) {
+        key = request.headers()['idempotency-key']
+        return route.abort('failed')
+      }
+      assert.equal(request.headers()['idempotency-key'], key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      return actor === 'A' ? route.fulfill({ json: record }) :
+        route.fulfill({ status: 404, json: { code: 'task_not_found' } })
+    },
   })
   await input.fill(record.description)
   await button('提交验证').click()
   await page.getByText(/^提交结果待核对，暂无任务编号/).waitFor()
   assert.equal(await input.inputValue(), record.description)
+  actor = 'B'
   await page.reload()
   await page.getByText(/^上次提交结果待核对，暂无任务编号/).waitFor()
+  assert.deepEqual(await savedSubmission(page), { key })
+  assert.equal(posts, 1)
+  await button('核对原单').click()
+  await page.getByText(/当前会话查不到原单/).waitFor()
+  assert.deepEqual(await savedSubmission(page), { key })
   assert(await button('提交验证').isDisabled())
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit]])
+  actor = 'A'
+  await button('核对原单').click()
+  await page.getByText('已受理', { exact: true }).waitFor()
+  assert.deepEqual(await savedSubmission(page), { key, id: record.id })
+  await page.reload()
+  await page.getByText('已受理', { exact: true }).waitFor()
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+    ['POST', submit], ['POST', submit], ['POST', submit], ['GET', task],
+  ])
 })
 
 
@@ -218,10 +251,13 @@ test('Task 明确拒绝失效的研发上下文时保留草稿并允许改选', 
 
 
 test('文本 404 不能解除待核对或发出第二单', async t => {
+  let key
   const { page, button, input, traffic } = await open(t, {
-    reply: (route, request, path) => path === catalog
-      ? route.fulfill({ json: settings })
-      : route.fulfill({ status: 404, contentType: 'text/plain', body: 'route unavailable' }),
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      key = request.headers()['idempotency-key']
+      return route.fulfill({ status: 404, contentType: 'text/plain', body: 'route unavailable' })
+    },
   })
   await input.fill(record.description)
   await button('提交验证').click()
@@ -262,4 +298,47 @@ test('通过回执缺摘要或有效基线时留在待核对，补齐后才显�
   await button('刷新状态').click()
   await page.getByText('验证通过', { exact: true }).waitFor()
   assert.equal(traffic.filter(([method]) => method === 'POST').length, 1)
+})
+
+
+test('只有明确继续才提交恢复动作，保持原键并拒收其他业务单', async t => {
+  let key
+  let continued = 0
+  let result = { ...record, status: 'blocked', blocker: 'submission_not_dispatched' }
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === task) return route.fulfill({ json: result })
+      if (!key) {
+        key = request.headers()['idempotency-key']
+        return route.fulfill({ status: 201, json: record })
+      }
+      assert.equal(request.headers()['idempotency-key'], key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover', continueIfUnsent: true })
+      continued++
+      if (continued === 1) {
+        return route.fulfill({ json: { ...result, id: 'other-task', url: '/api/task/v1/tasks/other-task' } })
+      }
+      result = { ...record, status: 'queued' }
+      return route.fulfill({ json: result })
+    },
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText('已受理', { exact: true }).waitFor()
+  await button('刷新状态').click()
+  await page.getByText(/尚未派发/).waitFor()
+  assert.equal(continued, 0)
+  await button('继续提交').click()
+  await page.getByText('暂无法核对原单，请稍后再查。', { exact: true }).waitFor()
+  assert.deepEqual(await savedSubmission(page), { key, id: record.id })
+  assert.equal(await button('继续提交').count(), 0)
+  await button('刷新状态').click()
+  await button('继续提交').click()
+  await page.getByText('排队中', { exact: true }).waitFor()
+  assert.equal(await button('继续提交').count(), 0)
+  assert.deepEqual(await savedSubmission(page), { key, id: record.id })
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+    ['POST', submit], ['GET', task], ['POST', submit], ['GET', task], ['POST', submit],
+  ])
 })
