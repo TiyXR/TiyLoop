@@ -1,6 +1,6 @@
 # 工作台离线试用
 
-用浏览器打开 `artifacts/design/workbench/index.html`，无需启动服务。默认已用示例身份进入工作台。左侧切换产品和项目，窄屏先点「打开导航」。点任务标题查看详情，按 Esc 收起。
+用浏览器打开 `artifacts/design/workbench/index.html`，无需启动服务。全新检出时请先按文末步骤构建。默认已用示例身份进入工作台。左侧切换产品和项目，窄屏先点「打开导航」。点任务标题查看详情，按 Esc 收起。
 
 以下例子从初始数据开始。**刷新会重置草稿、任务、设置和版本**，浏览器可记住主题、侧栏宽度和最近的示例项目。不同更新场景建议分开试。
 
@@ -47,8 +47,32 @@
 - **分批更新**　在「云仓管理」的 `2.6.2` 线勾选一项待发布需求，发布 `2.6.2.0`。在该版本旁点「更新项目」，只选杭州中心仓，点「更新 1 个项目」。完成后从同一版本再选宁波配送仓。展开「逐机实装」对照各机状态，未选项目保持原版。
 - **单机恢复或回退**　刷新后到「宁波配送仓」登记两台实装 `2.6.1.0` 的现场机。登记时展开「演示设置」，将「下次更新」分别设为「更新时断线」和「更新后复测失败」。到「部署与更新」点「更新项目」，选 `2.6.1.1` 并点「开始更新」。看到「部分完成」后展开各机，断线机点「恢复连接并重试」，复测失败机可「重试复测」或「回退到 2.6.1.0」。对照项目目标和各机实装，成功机不受影响。
 
-## 演示范围与来源
+## 演示范围
 
 登录、安装、任务尝试、评审测试、发布和现场结果均由本地样例模拟。附件只显示文件名，不调用模型、不连接真实仓库或机器。超时与并行上限仅展示设置效果。真实能力按 [R01–R07 验收计划](../architecture/overview.md)分别验证。
 
-[工作台](../../apps/workbench/src/App.vue)复用 [Vue 3.5.48 表单绑定](https://vuejs.org/guide/essentials/forms.html)和 [Element Plus 2.14.10 对话框](https://element-plus.org/en-US/component/dialog)，两者均为 MIT，见 [Vue 许可](https://github.com/vuejs/core/blob/v3.5.48/LICENSE)和 [Element Plus 许可](https://github.com/element-plus/element-plus/blob/2.14.10/LICENSE)。支持 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request) 和 [Broadcast Channel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) 的同源窗口可演示维护线占用，任务和版本数据仍各自独立。构建产物同目录附 `licenses.md`。
+<details>
+<summary>从源码构建与测试</summary>
+
+构建产物不入 Git。全新检出后，使用 Node.js 24 和 npm，在仓库根目录执行以下命令。
+
+```sh
+cd apps/workbench
+npm ci
+npm run build
+```
+
+用浏览器打开文首的 HTML 文件，同目录附 `licenses.md`。在 `apps/workbench` 运行 `npm test` 会重新检查类型、构建并用本机 Edge 无头运行交互用例。若已安装 Chrome，可在 PowerShell 中先执行 `$env:TEST_BROWSER = 'chrome'`，再运行 `npm test`。其他可用通道见 [Playwright 浏览器说明](https://playwright.dev/docs/browsers)。
+
+</details>
+
+<details>
+<summary>选型依据与许可</summary>
+
+- [工作台](../../apps/workbench/src/App.vue)复用 [Vue 3.5.48 表单绑定](https://vuejs.org/guide/essentials/forms.html)和 [Element Plus 2.14.10 对话框](https://element-plus.org/en-US/component/dialog)，两者均为 MIT，见 [Vue 许可](https://github.com/vuejs/core/blob/v3.5.48/LICENSE)和 [Element Plus 许可](https://github.com/element-plus/element-plus/blob/2.14.10/LICENSE)。按[界面规则](ui-design.md)使用 [Lucide Vue](https://lucide.dev/guide/vue/) 图标，保留 [ISC 及部分图标的 MIT 声明](https://raw.githubusercontent.com/lucide-icons/lucide/main/LICENSE)。
+- 支持 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request) 和 [Broadcast Channel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) 的同源窗口可演示维护线占用，任务和版本数据仍各自独立。正式占用方案见[技术选型](../architecture/technology.md)。
+- [vite-plugin-singlefile](https://github.com/richardtallent/vite-plugin-singlefile)（MIT）内联脚本和样式，方便离线打开。Playwright（[Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE)）驱动本机浏览器验证交互。依赖版本见[锁文件](../../apps/workbench/package-lock.json)。
+- 参考 GitLab 的[分支起点](https://docs.gitlab.com/user/project/repository/branches/)和[发布与部署划分](https://docs.gitlab.com/topics/release_your_application/)，从产品已有版本建线，分开操作发布与项目更新。演示不连接 GitLab。
+- [SemVer](https://semver.org/) 的正式版本号只有三段，[NuGet 规范化](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)会省略第四段的零。工作台按[四段版本号规则](git-rules.md)保留完整编号，包括首发的 `.0`。
+
+</details>
