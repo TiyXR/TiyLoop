@@ -86,6 +86,8 @@ func readHostNativeFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			fmt.Fprint(w, project)
 		case "/api/repositories/repo":
 			fmt.Fprint(w, `{"id":"repo","name":"仓库","projectId":"dev"}`)
+		case "/api/runners?mine=1":
+			fmt.Fprint(w, `[{"id":"first-machine","name":"甲研发机","ownerUserId":11}]`)
 		case "/api/runners?projectId=dev":
 			fmt.Fprint(w, `[{"id":"first-machine","name":"甲研发机","ownerUserId":11,"status":"online","canUseInProject":true},{"id":"second-machine","name":"乙研发机","ownerUserId":22,"status":"online","canUseInProject":true}]`)
 		default:
@@ -105,7 +107,7 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 	}
 	pool := sql.OpenDB(fixtureConnector{})
 	defer pool.Close()
-	handler, err := readHandler(pool, config{upstream: upstream})
+	handler, err := hostHandler(pool, config{upstream: upstream})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +153,8 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 	for _, entry := range []struct{ method, path string }{
 		{http.MethodPost, listPath},
 		{http.MethodPut, contextPath},
+		{http.MethodGet, enrollHostPath},
+		{http.MethodPost, enrollHostPath},
 		{http.MethodGet, "/internal/catalog/v1/products/sample/read-scope"},
 		{http.MethodGet, "/api/auth/current"},
 		{http.MethodPost, "/api/auth/password"},
