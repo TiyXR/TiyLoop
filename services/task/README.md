@@ -6,6 +6,25 @@
 
 ## 接入
 
+### 独立 HTTP 宿主
+
+在本模块运行 `go run -mod=readonly ./cmd/task-host`。独立构建用 `go build -mod=readonly ./cmd/task-host`。通过受信宿主传入进程配置。
+
+| 配置 | 用途 |
+| --- | --- |
+| `TIYLOOP_TASK_HOST_LISTEN` | 默认 `127.0.0.1:8083`，只供受信同源入口接入。 |
+| `TIYLOOP_TASK_MYSQL_DSN` | 已显式迁移的 Task MySQL 专库。账号只访问该库，DSN 必须具名且关闭多语句。启动做连接检查，不执行迁移。 |
+| `TIYLOOP_TASK_LOOPFORGE_ORIGIN` | 固定可信的内部 LoopForge HTTP(S) 源站。使用既有登录、退出和原生会话。 |
+| `TIYLOOP_TASK_CATALOG_ORIGIN` | 固定可信的内部 Catalog HTTP(S) 源站，须提供下述两个路径并核 Task 服务身份。 |
+| `TIYLOOP_TASK_CATALOG_TLS_CERT_FILE`、`TIYLOOP_TASK_CATALOG_TLS_KEY_FILE` | 可选的宿主提供的标准 TLS 客户端证书及私钥文件。仅在 HTTPS 下成对配置。 |
+| `TIYLOOP_TASK_CATALOG_TLS_CA_FILE` | 可选的 Catalog HTTPS 服务端信任根 PEM。提供时只用该信任池，省略时保留系统信任与主机名校验。 |
+
+同源入口只将 `GET /api/task/v1/tasks/{taskId}` 和 `POST /api/task/v1/products/{productId}/requirements` 接到此监听器，保留 HTTP 方法、完整路径、公共 Host、原生 `agentflow_user` Cookie 及 POST 原幂等键。Go 的跨源浏览器写保护基于现有请求头。登录正文由既有入口直接送原生认证方，Task 不挂登录、通用原生代理或内部端点。Task 入口通过固定原生 `GET /api/auth/current` 核会话，无效为 `401 authentication_required`，身份源不可核为 `503 authentication_unavailable`。基于原生用户数字 ID 形成稳定 Actor，业务处理器只取得已核身份和请求内委托，原始 Cookie 与 Authorization 头在进入 Handler 前移除。
+
+Task 的 Catalog 客户端向内部源站请求 `GET /internal/catalog/v1/products/{productId}/read-scope` 与 `GET /api/catalog/v1/products/{productId}/development-context`，只委托当次已核的原生 Cookie。Catalog 必须在受信入口独立核 Task 服务身份，再核同一用户委托。公开 `catalog-readhost` 不具备该内部路由。HTTPS 客户端证书可交既有 mTLS 入口核验；使用 HTTP 须由部署提供受信通道及独立服务身份核验。HTTP 地址、普通私网和用户 Cookie 本身均不证明服务身份。命令不接受用自报身份头或共享用户代替信任装配。
+
+本命令尚未接入已核验的执行提供方。`VerifyReadOnly` 留空，业务按现有上下文和 blocker 记录提交。缺可用执行机时为 `execution_machine_unavailable`，即使机器可选也需已有 Release 占用或获准只读提供方。该命令当前不会发出原生 Issue、预检或派发写入，已有运行仍可按原关联回读。
+
 Go 1.26.12、Gin 1.12.0、GORM 1.31.2。调用 `NewStore` 时注入连接到 Task 自有 MySQL 的 GORM 句柄，按部署流程显式运行 `Migrate`。`NewHandler` 返回独立 HTTP 处理器，由统一入口挂载。接入方注入经验证的用户和独立的 Catalog、LoopForge 委托回调。真实入口和用户委托的有效性留到联验。模块不自启对外监听或读取原站数据库。
 
 Task 在当前用户范围查询 Catalog 的 `/api/catalog/v1/products/{productId}/development-context`。只有真实上下文和可选的指定或默认执行机才进入后续核对。没有经验证的只读计划时，按需要 Release 占用的需求保留原单。真实入口可在 R01 联验后注入 `VerifyReadOnly`，仅许可已批准的固定验证样例。计划必须核实候选运行器能强制只读、固定有效流程版本和资源约束，拒绝可被其他用户改写的模板。原生 Issue 和派发 API 无法单独证明这些条件。现阶段真实提供方尚未接入。
