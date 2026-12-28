@@ -26,6 +26,7 @@ type data struct {
 	Blocker          string
 	Result           *Result
 	Phase            string
+	ExecutionEnd     string `json:",omitempty"`
 	Scope            Selection
 	Plan             ReadOnlyPlan
 	IssueID          string

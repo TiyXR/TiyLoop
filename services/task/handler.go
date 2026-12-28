@@ -42,6 +42,15 @@ type ReadOnlyPlan struct {
 	NativeUserID                                                    int64
 }
 
+// StopObservation names the exact original run and terminal revision. An
+// engine status alone does not prove the execution can no longer write.
+type StopObservation struct {
+	TaskID, IssueID, NativeTaskID, RunID string
+	Selection                            Selection
+	Revision                             int
+	Outcome                              string
+}
+
 type Result struct {
 	Summary string `json:"summary"`
 }
@@ -64,6 +73,9 @@ type Settings struct {
 	// VerifyReadOnly is absent until the integration has a verified fixture.
 	// It must return false for all repository-writing workflows.
 	VerifyReadOnly func(context.Context, Identity, Selection) (ReadOnlyPlan, bool)
+	// VerifyStopped requires independent stop evidence for this exact execution.
+	// The default host leaves it unset until that evidence is available.
+	VerifyStopped func(context.Context, Identity, StopObservation) bool
 }
 
 type service struct {
@@ -97,7 +109,7 @@ func taskURL(id string) string { return "/api/task/v1/tasks/" + id }
 const pendingSubmissionWindow = 30 * time.Second
 
 func (d data) awaitingUnsentRetry(now time.Time) bool {
-	return d.Status == "accepted" && d.Phase == "" && !d.NextCheck.After(now)
+	return d.canBeginWrite("creating_issue") && !d.NextCheck.After(now)
 }
 
 func (s service) reply(c *gin.Context, status int, row record) {

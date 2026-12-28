@@ -42,10 +42,14 @@ func (p ReadOnlyPlan) valid(line string) bool {
 
 func (s service) start(ctx context.Context, who Identity, scope catalogContext, row record) {
 	d := &row.Data
+	if !d.canBeginWrite("creating_issue") {
+		return
+	}
 	chosen := machine(scope, d.Request.ExecutionBindingID)
 	block := func(code string) {
-		d.Status, d.Blocker = "blocked", code
-		s.save(ctx, &row)
+		if d.closeBeforeDispatch(code) {
+			s.save(ctx, &row)
+		}
 	}
 	if chosen == "" {
 		block("execution_machine_unavailable")
@@ -130,17 +134,54 @@ func issueDescription(input Input) string {
 }
 
 func (s service) beginWrite(ctx context.Context, row *record, phase string) bool {
-	row.Data.Phase, row.Data.Status, row.Data.Blocker = phase, "unknown", "execution_unconfirmed"
-	row.Data.NextCheck = s.now().Add(observationInterval)
-	return s.save(ctx, row)
+	if !row.Data.canBeginWrite(phase) {
+		return false
+	}
+	next := *row
+	next.Data.Phase, next.Data.Status, next.Data.Blocker = phase, "unknown", "execution_unconfirmed"
+	next.Data.NextCheck = s.now().Add(observationInterval)
+	if !s.save(ctx, &next) {
+		return false
+	}
+	*row = next
+	return true
+}
+
+func (d data) canBeginWrite(phase string) bool {
+	if d.ExecutionEnd != "" || d.NativeTaskID != "" || d.RunID != "" {
+		return false
+	}
+	switch phase {
+	case "creating_issue":
+		return d.Phase == "" && d.Status == "accepted"
+	case "dispatching":
+		return d.Phase == "issue_saved" && d.Status == "unknown" && segment(d.IssueID)
+	default:
+		return false
+	}
+}
+
+// Only a row that has not granted dispatch can close as not dispatched.
+// An unresolved Issue create must first be read back under its original ID.
+func (d *data) closeBeforeDispatch(code string) bool {
+	if !d.canBeginWrite("creating_issue") && !d.canBeginWrite("dispatching") {
+		return false
+	}
+	d.ExecutionEnd, d.Status, d.Blocker = "not_dispatched", "blocked", code
+	return true
+}
+
+func (d data) resultFinal() bool {
+	return d.Status == "passed" || d.Status == "failed" || d.Status == "stopped"
 }
 
 // Refresh only reads the original execution. A recovered Issue alone cannot trigger dispatch.
 func (s service) refresh(ctx context.Context, who Identity, row record, readableProject string) record {
 	d := &row.Data
 	now := s.now()
-	if who.Actor != row.Actor ||
-		d.Status == "passed" || d.Status == "failed" || d.Status == "stopped" || d.Status == "blocked" {
+	alreadyFinal := d.resultFinal()
+	if who.Actor != row.Actor || d.Status == "blocked" ||
+		(alreadyFinal && (d.ExecutionEnd != "" || s.VerifyStopped == nil || d.Phase != "run_linked")) {
 		return row
 	}
 	switch d.Phase {
@@ -151,7 +192,9 @@ func (s service) refresh(ctx context.Context, who Identity, row record, readable
 	// The current project only confirms the saved target; it never supplies a
 	// new one. Other product readers only receive the saved business result.
 	if d.Scope.ProjectID == "" || d.Scope.ProjectID != readableProject || who.LoopForge == nil || s.LoopForge == nil {
-		d.Blocker = "execution_unconfirmed"
+		if !alreadyFinal {
+			d.Blocker = "execution_unconfirmed"
+		}
 		return row
 	}
 	if d.NextCheck.After(now) {
@@ -167,18 +210,25 @@ func (s service) refresh(ctx context.Context, who Identity, row record, readable
 	if d.Phase == "creating_issue" || d.Phase == "issue_saved" {
 		var issue struct{ Issue nativeIssue }
 		if err := s.LoopForge.request(ctx, who.LoopForge, http.MethodGet, issuePath(d.IssueID), nil, &issue, http.StatusOK); err == nil && d.acceptsIssue(issue.Issue) {
-			d.Status, d.Blocker = "blocked", "issue_confirmed_dispatch_not_started"
-			d.CheckedAt = &now
-		} else {
+			// The read resolves Issue creation. The revision claim above
+			// fences any prior sender before closing this undispatched row.
+			d.Phase = "issue_saved"
+			if d.closeBeforeDispatch("issue_confirmed_dispatch_not_started") {
+				d.CheckedAt = &now
+			}
+		} else if !alreadyFinal {
 			d.Blocker = "execution_unconfirmed"
 		}
 	} else if run, ok := s.readRun(ctx, who, *d); ok {
 		if run.Revision >= d.RunRevision {
 			d.RunID, d.NativeTaskID, d.Phase = run.ID, run.ExecutionContext.TaskID, "run_linked"
 			d.CheckedAt = &now
-			s.recordRun(ctx, who, d, run)
+			if !alreadyFinal {
+				s.recordRun(ctx, who, d, run)
+			}
+			s.observeExecutionEnd(ctx, who, &row, run)
 		}
-	} else {
+	} else if !alreadyFinal {
 		d.Blocker = "execution_unconfirmed"
 	}
 	if s.save(ctx, &row) {
@@ -189,6 +239,27 @@ func (s service) refresh(ctx context.Context, who Identity, row record, readable
 		return saved
 	}
 	return claimed
+}
+
+// The callback only verifies stop evidence. This observation and the original
+// native IDs are committed together by refresh's final revision update.
+func (s service) observeExecutionEnd(ctx context.Context, who Identity, row *record, run nativeRun) {
+	d := &row.Data
+	if !d.resultFinal() || d.ExecutionEnd != "" || s.VerifyStopped == nil ||
+		run.ExecutionContext.ExecutionRunnerID != d.Scope.MachineID || run.Revision < 1 {
+		return
+	}
+	switch run.Status {
+	case "succeeded", "failed", "cancelled":
+		d.RunRevision = run.Revision
+		stop := StopObservation{
+			TaskID: row.ID, IssueID: d.IssueID, NativeTaskID: d.NativeTaskID, RunID: d.RunID,
+			Selection: d.Scope, Revision: run.Revision, Outcome: run.Status,
+		}
+		if s.VerifyStopped(ctx, who, stop) {
+			d.ExecutionEnd = run.Status
+		}
+	}
 }
 
 func (s service) readRun(ctx context.Context, who Identity, d data) (nativeRun, bool) {
