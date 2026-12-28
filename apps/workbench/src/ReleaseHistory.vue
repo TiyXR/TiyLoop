@@ -4,6 +4,7 @@ import { ElDialog } from 'element-plus'
 import { ChevronRight, Package, X } from '@lucide/vue'
 import type { Line, Product, Version } from './demo'
 import { currentRelease, lineFor } from './maintenance'
+import { siteOf, summary } from './site-machines'
 import { edition, previewUpdate, updateBlock } from './release-preview'
 import { lineActivity } from './line-lock'
 
@@ -11,20 +12,26 @@ const props = defineProps<{ product: Product; highlight?: Version }>()
 defineEmits<{ patch: [line: Line] }>()
 const target = ref<Version>()
 const sites = ref<string[]>([])
-const updated = ref<Product['updating']>()
+const updated = ref('')
 const history = computed(() => props.product.releases.map(release => {
   const line = lineFor(props.product, release.version)
   const head = currentRelease(props.product, line)?.version
   return {
     ...release, line, head, busy: lineActivity(props.product, line),
-    using: props.product.projects.filter(site => site.installations[0] === release.version).map(site => site.name),
+    using: props.product.projects.filter(site => siteOf(site).devices.some(d =>
+      d.installed === release.version && !d.fault)).map(site => site.name),
     canUpdate: (head === release.version || release.version.endsWith('.0')) &&
       props.product.projects.some(site => !updateBlock(site, release.version)),
   }
 }))
 
 watch(() => props.product.updating, (current, previous) => {
-  if (!current && previous) updated.value = previous
+  if (!current && previous) {
+    const selected = props.product.projects.filter(p => previous.sites.includes(p.name))
+    updated.value = selected.every(p => summary(p) === previous.version)
+      ? previous.sites.join('、') + ' 已更新到 ' + previous.version
+      : selected.map(p => p.name + ' · ' + summary(p)).join('，') + '，请查看部署记录'
+  }
 })
 
 function openProjects(version: Version) {
@@ -44,7 +51,7 @@ function update() {
     正在将 {{ product.updating.sites.join('、') }} 更新到 {{ product.updating.version }}
   </p>
   <p v-else-if="updated" class="update-status" role="status">
-    {{ updated.sites.join('、') }} 已更新到 {{ updated.version }}
+    {{ updated }}
   </p>
   <ul class="business-list versions">
     <li v-for="entry in history" :key="entry.version" class="version-row">
@@ -82,12 +89,20 @@ function update() {
     </template>
     <template v-if="target">
       <p class="selection-title">{{ product.name }} · {{ target.endsWith('.0') ? '仅更新勾选的项目' : '补丁仅用于同一维护线' }}</p>
-      <label v-for="site in product.projects" :key="site.name" class="site-option">
-        <input v-model="sites" :value="site.name" type="checkbox" :aria-label="site.name"
-          :disabled="!!updateBlock(site, target)">
-        {{ site.name }}
-        <span>{{ site.installations[0] }}<small>{{ updateBlock(site, target) }}</small></span>
-      </label>
+      <div v-for="site in product.projects" :key="site.name" class="site-choice">
+        <label class="site-option">
+          <input v-model="sites" :value="site.name" type="checkbox" :aria-label="site.name"
+            :disabled="!!updateBlock(site, target)">
+          {{ site.name }}
+          <span>{{ summary(site) }}<small>{{ updateBlock(site, target) }}</small></span>
+        </label>
+        <details v-if="site.machines.length">
+          <summary>逐机实装 · {{ site.machines.length }} 台</summary>
+          <p v-for="d in siteOf(site).devices" :key="d.name">
+            {{ d.name }} · {{ d.fault?.kind === 'offline' ? '上次核实 ' : '' }}{{ d.installed }} · {{ d.deployment }} · {{ d.check }}
+          </p>
+        </details>
+      </div>
     </template>
     <template #footer>
       <button class="soft-btn" @click="target = undefined">取消</button>
@@ -97,3 +112,9 @@ function update() {
     </template>
   </ElDialog>
 </template>
+
+<style scoped>
+.site-choice { overflow-wrap: anywhere; }
+.site-choice details { margin: 5px 12px 10px; font-size: 13px; color: var(--muted); }
+.site-choice p { margin-top: 4px; }
+</style>
