@@ -91,15 +91,18 @@ const taskPath = (id: string) => '/api/task/v1/tasks/' + id
 
 // The application entry point sets these attributes for one verified product.
 // The unconfigured build remains a standalone offline preview.
-export function scopeFrom(host: HTMLElement): ProductScope | undefined {
+export function scopeFrom(host: HTMLElement) {
   const { workbenchMode, productId, productName, maintenanceLine } = host.dataset
   if (!workbenchMode) return
   if ((workbenchMode !== 'live' && workbenchMode !== 'demo') || !productId ||
-      !segment.test(productId) || !productName?.trim() || !maintenanceLine || !line.test(maintenanceLine) ||
+      !segment.test(productId) || (workbenchMode === 'demo' && !productName?.trim()) || !maintenanceLine || !line.test(maintenanceLine) ||
       !['https:', 'http:'].includes(window.location.protocol)) {
     throw new Error('工作台入口尚未配置产品和维护线')
   }
-  return { source: workbenchMode, productId, name: productName.trim(), maintenanceLine }
+  const target = { productId, maintenanceLine }
+  return workbenchMode === 'live'
+    ? { ...target, source: 'live' as const }
+    : { ...target, source: 'demo' as const, name: productName!.trim() }
 }
 
 export class ApiError extends Error {
@@ -118,9 +121,10 @@ export class ApiError extends Error {
 }
 
 async function request(path: string, method: 'GET' | 'POST', init?: RequestInit, allowCreated = false) {
+  const timeout = AbortSignal.timeout(40_000)
   const response = await fetch(path, {
-    method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-    signal: AbortSignal.timeout(40_000), ...init,
+    method, credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...init,
+    signal: init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
   })
   const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
   const data = contentType === 'application/json' ? await response.json().catch(() => null) : null
@@ -133,6 +137,16 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit,
     throw new Error('暂无法核对响应')
   }
   return data
+}
+
+export async function getProductName(productId: string, signal: AbortSignal) {
+  const { products } = await request('/api/catalog/v1/products', 'GET', { signal })
+  if (!Array.isArray(products)) throw new Error('无法核对产品列表')
+  const matches = products.filter((item: { id?: unknown } | null) => item?.id === productId)
+  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404)
+  const name: unknown = matches[0]?.name
+  if (matches.length !== 1 || typeof name !== 'string' || !name.trim()) throw new Error('无法核对产品列表')
+  return name.trim()
 }
 
 export async function getContext(scope: ProductScope): Promise<DevelopmentContext> {

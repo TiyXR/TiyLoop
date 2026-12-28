@@ -4,11 +4,14 @@ import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const origin = 'https://workbench.invalid'
+const productsRoute = '/api/catalog/v1/products'
+const visibleProduct = { id: 'sample', name: 'Catalog 核准产品' }
 const catalog = '/api/catalog/v1/products/sample/development-context'
 const submit = '/api/task/v1/products/sample/requirements'
 const task = '/api/task/v1/tasks/original-task'
 const storageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
 const savedSubmission = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), storageKey)
+const taskRequests = traffic => traffic.filter(([, path]) => path === submit || path === task)
 const scope = 'data-product-id="sample" data-product-name="验证产品" data-maintenance-line="2.6.1"'
 const settings = {
   source: 'live', productId: 'sample', canDevelop: true, defaultMachineId: 'local-runner',
@@ -28,7 +31,7 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, reply } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, attributes = scope, list, reply } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   const page = await session.newPage()
@@ -40,7 +43,7 @@ async function open(t, { mode = 'live', width = 1200, stored, reply } = {}) {
   }
   const source = await readFile(process.env.WORKBENCH_PREVIEW ??
     new URL('../../../artifacts/design/workbench/index.html', import.meta.url), 'utf8')
-  const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${scope}`)
+  const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${attributes}`)
   const traffic = []
   const unexpected = []
   page.on('pageerror', error => unexpected.push(error.message))
@@ -49,6 +52,10 @@ async function open(t, { mode = 'live', width = 1200, stored, reply } = {}) {
     const url = new URL(request.url())
     if (url.origin === origin && url.pathname === '/') {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+    }
+    if (url.origin === origin && url.pathname === productsRoute) {
+      traffic.push([request.method(), url.pathname])
+      return list ? list(route, request) : route.fulfill({ json: { products: [visibleProduct] } })
     }
     if (url.origin === origin && [catalog, submit, task].includes(url.pathname)) {
       traffic.push([request.method(), url.pathname])
@@ -128,12 +135,12 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
   await dialog.getByText('验证起点 2.6.1.0').waitFor()
   await dialog.getByText('检查符合要求').waitFor()
   assert.doesNotMatch(await page.locator('body').innerText(), /original-task|test-runner|private-repo|private-project/)
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+  assert.deepEqual(taskRequests(traffic), [
     ['POST', submit], ['GET', task], ['GET', task], ['GET', task],
   ])
 })
 
-for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来源不一致', '提交前选机撤销']) {
+for (const scenario of ['合成接口', '选机未就绪', '来源不一致', '提交前选机撤销']) {
   test(scenario + '时不提交', async t => {
     let reads = 0
     const { page, traffic, button, input } = await open(t, {
@@ -142,7 +149,6 @@ for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来�
         assert.equal(path, catalog)
         assert.equal(request.method(), 'GET')
         reads++
-        if (scenario === '缺少会话') return route.fulfill({ status: 401, json: { code: 'authentication_required', details: '秘密地址' } })
         const blocked = scenario === '选机未就绪' || (scenario === '提交前选机撤销' && reads > 1)
         return route.fulfill({ json: {
           ...settings,
@@ -154,7 +160,7 @@ for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来�
     })
     await input.fill('保留的验证草稿')
     const message = {
-      合成接口: '当前使用合成接口', 缺少会话: '会话已失效', 选机未就绪: '执行机离线',
+      合成接口: '当前使用合成接口', 选机未就绪: '执行机离线',
       来源不一致: '研发范围与当前入口不一致', 提交前选机撤销: '执行条件已变化',
     }
     if (scenario === '提交前选机撤销') await button('提交验证').click()
@@ -162,6 +168,7 @@ for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来�
     await input.press('Control+Enter')
     assert.equal(await input.inputValue(), '保留的验证草稿')
     assert(!traffic.some(([method]) => method === 'POST'))
+    if (scenario === '合成接口') assert(!traffic.some(([, path]) => path === productsRoute))
     assert.doesNotMatch(await page.locator('body').innerText(), /秘密地址/)
   })
 }
@@ -206,7 +213,7 @@ test('Runner 不可用也能核对原键，另一会话查无后仍锁定，原�
   assert.deepEqual(await savedSubmission(page), { key, id: record.id })
   await page.reload()
   await page.getByText('已受理', { exact: true }).waitFor()
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+  assert.deepEqual(taskRequests(traffic), [
     ['POST', submit], ['POST', submit], ['POST', submit], ['GET', task],
   ])
 })
@@ -227,7 +234,7 @@ test('回查遇到过期会话，清除页面上的上次结果并保持写入�
   await page.getByText(/会话已失效/).waitFor()
   assert.equal(await button('查看详情，检查示例配置').count(), 0)
   assert.doesNotMatch(await page.locator('body').innerText(), /internal.invalid/)
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit], ['GET', task]])
+  assert.deepEqual(taskRequests(traffic), [['POST', submit], ['GET', task]])
 })
 
 
@@ -275,7 +282,7 @@ test('文本 404 不能解除待核对或发出第二单', async t => {
   await page.reload()
   await page.getByText(/^上次提交结果待核对，暂无任务编号/).waitFor()
   assert(await button('提交验证').isDisabled())
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit]])
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
 })
 
 test('通过回执缺摘要或有效基线时留在待核对，补齐后才显示通过', async t => {
@@ -345,7 +352,7 @@ test('只有明确继续才提交恢复动作，保持原键并拒收其他业�
   await page.getByText('排队中', { exact: true }).waitFor()
   assert.equal(await button('继续提交').count(), 0)
   assert.deepEqual(await savedSubmission(page), { key, id: record.id })
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+  assert.deepEqual(taskRequests(traffic), [
     ['POST', submit], ['GET', task], ['POST', submit], ['GET', task], ['POST', submit],
   ])
 })
@@ -379,7 +386,7 @@ test('仓库解绑时初载和手动刷新仍读原单，继续保持不可用',
   const refreshed = page.waitForResponse(response => response.url() === origin + task)
   await button('刷新状态').click()
   await refreshed
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task], ['GET', task]])
+  assert.deepEqual(taskRequests(traffic), [['GET', task], ['GET', task]])
   assert.deepEqual(await savedSubmission(page), stored)
 })
 
@@ -415,7 +422,7 @@ for (const [status, code, message] of [
     assert.equal(await page.getByText('读取配置', { exact: true }).count(), 0)
     assert.equal(await button('查看详情，检查示例配置').count(), 0)
     assert.deepEqual(await savedSubmission(page), stored)
-    assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task], ['GET', task]])
+    assert.deepEqual(taskRequests(traffic), [['GET', task], ['GET', task]])
   })
 }
 
@@ -438,10 +445,110 @@ test('会话失效后忽略已经在途的读回成功响应', async t => {
     },
   })
   await page.getByText(/会话已失效/).waitFor()
+  const response = page.waitForResponse(read => read.url() === origin + task)
   pendingRead.resolve()
-  const refresh = button('刷新状态')
-  await refresh.and(page.locator('button:not([disabled])')).waitFor()
+  await response
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  assert.equal(await button('刷新状态').count(), 0)
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
   assert.equal(await button('查看详情，检查示例配置').count(), 0)
   assert.deepEqual(await savedSubmission(page), stored)
-  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task]])
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+})
+
+
+test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称', async t => {
+  const { page, button, traffic } = await open(t, {
+    attributes: 'data-product-id="sample" data-maintenance-line="2.6.1"',
+    list: (route, request) => {
+      assert.equal(request.method(), 'GET')
+      return route.fulfill({ json: {
+        products: [{ id: 'Sample', name: '另一产品' }, visibleProduct],
+      } })
+    },
+    reply: (route, request, path) => {
+      assert.equal(path, catalog)
+      return route.fulfill({ json: settings })
+    },
+  })
+  await page.getByText(visibleProduct.name, { exact: true }).waitFor()
+  await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+  await page.getByText('维护线 2.6.1', { exact: true }).waitFor()
+  assert.equal(await page.getByText('另一产品', { exact: true }).count(), 0)
+  assert.deepEqual(traffic, [['GET', productsRoute], ['GET', catalog]])
+})
+
+for (const [label, response, message] of [
+  ['目标缺失', { json: { products: [{ id: 'Sample', name: '不可回退项' }] } }, '当前产品不可用'],
+  ['目标重复', { json: { products: [visibleProduct, { ...visibleProduct, name: '重复名称' }] } }, '暂无法核对当前产品'],
+  ['产品名空白', { json: { products: [{ ...visibleProduct, name: '  ' }] } }, '暂无法核对当前产品'],
+  ['会话失效', { status: 401, json: { code: 'authentication_required' } }, '会话已失效'],
+  ['目录不可用', { status: 503, json: { code: 'catalog_unavailable' } }, '暂无法核对当前产品'],
+]) {
+  test('产品列表' + label + '时不挂载旧产品与任务', async t => {
+    const stored = { key: 'original-key', id: record.id }
+    const { page, button, traffic } = await open(t, {
+      stored, list: route => route.fulfill(response),
+      reply: route => route.abort(),
+    })
+    await page.getByRole('alert').filter({ hasText: message }).waitFor()
+    assert.doesNotMatch(await page.locator('body').innerText(), /验证产品|Catalog 核准产品|检查示例配置/)
+    assert.equal(await button('提交验证').count(), 0)
+    assert.deepEqual(traffic, [['GET', productsRoute]])
+    assert.deepEqual(await savedSubmission(page), stored)
+  })
+}
+
+test('历史恢复撤下已显示的产品与原单，重新按当前会话核准', async t => {
+  const stored = { key: 'original-key', id: record.id }
+  let returned = false
+  const { page, button, traffic } = await open(t, {
+    stored,
+    list: route => route.fulfill({ json: { products: returned ? [] : [visibleProduct] } }),
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
+  })
+  await button('查看详情，检查示例配置').click()
+  const detail = page.getByRole('dialog', { name: '任务详情' })
+  await detail.getByText('读取配置', { exact: true }).waitFor()
+  returned = true
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await page.getByRole('alert').filter({ hasText: '当前产品不可用' }).waitFor()
+  assert.equal(await detail.count(), 0)
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.equal(await button('提交验证').count(), 0)
+  assert.equal(traffic.filter(([, path]) => path === productsRoute).length, 2)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert.deepEqual(await savedSubmission(page), stored)
+})
+
+test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', async t => {
+  const delayed = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  t.after(delayed.resolve)
+  let requests = 0
+  let finishedOld = Promise.resolve()
+  const { page, traffic } = await open(t, {
+    list: route => {
+      if (++requests === 1) {
+        started.resolve()
+        finishedOld = delayed.promise.then(() => route.fulfill({ json: { products: [visibleProduct] } })).catch(() => {})
+        return finishedOld
+      }
+      return route.fulfill({ json: { products: [] } })
+    },
+    reply: route => route.abort(),
+  })
+  await started.promise
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await page.getByRole('alert').filter({ hasText: '当前产品不可用' }).waitFor()
+  delayed.resolve()
+  await finishedOld
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.deepEqual(traffic, [['GET', productsRoute], ['GET', productsRoute]])
 })
