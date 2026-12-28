@@ -73,8 +73,8 @@ export const products = reactive<Product[]>([
   },
 ])
 
-export type State = 'needsMachine' | 'needsRepair' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'done'
-export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
+export type State = 'needsMachine' | 'needsRepair' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'waiting' | 'done'
+export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox' | 'resources'
 export type Draft = { text: string; conditions: string[]; attachments: string[]; runnerId?: string }
 
 export interface Task extends Draft {
@@ -168,8 +168,8 @@ function samples(): Task[] {
   return [
     { ...base, id: 1, text: '出库单打印时出现空白页', time: '10:42', state: 'needsMachine',
       progress: ['已收到问题'], attachments: ['打印预览.png'], localFix: '已调整本机打印设置' },
-    { ...base, id: 2, text: '扫码入库后，库存数量没有更新', time: '10:16', state: 'working',
-      machine: '二号工作台', progress: ['已核对现场版本', '正在复现'] },
+    { ...base, id: 2, text: '扫码入库后，库存数量没有更新', time: '10:16', state: 'waiting',
+      machine: '二号工作台', progress: ['已核对现场版本', '等待现场回传'] },
     { ...base, id: 3, text: '批量导出盘点表时软件闪退', time: '09:35', state: 'needsPatch',
       machine: '一号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.1', summary: '修复批量导出盘点表时的闪退' },
       progress: ['现场执行器已回传版本 2.6.1.1 和导出异常', '开发主机已分析并修复闪退', '评审与测试通过'] },
@@ -184,8 +184,8 @@ function samples(): Task[] {
     { ...base, id: 13, text: '库存明细看不到批次号', project: ningbo, time: '昨天', state: 'needsUpdate',
       machine: '出库工作台', startVersion: '2.6.1.0', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
       progress: ['已核对现场版本 2.6.1.0', '已有补丁 2.6.1.1 包含修复'] },
-    { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'working', time: '昨天',
-      progress: ['已确认分组方式', '正在分析'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
+    { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'waiting', time: '昨天',
+      progress: ['已确认分组方式', '等待排期'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
       state: 'done', progress: ['已调整小票宽度', '已复测打印'], result: '小票已能完整显示门店名称。' },
     { ...base, id: 10, text: '库存不足时提醒采购', project: null, line: warehouse.lines[0], state: 'done', time: '昨天',

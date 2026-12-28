@@ -12,7 +12,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   close: []
-  resources: []
   page: [key: Page]
   select: [product: Product, project?: Project]
 }>()
@@ -29,6 +28,7 @@ const productMenu = [
 const platformMenu = [
   { key: 'products', icon: LayoutGrid, text: '全部产品' },
   { key: 'tasks', icon: ClipboardList, text: '全部任务' },
+  { key: 'resources', icon: Laptop, text: '我的资源' },
 ] as const
 const menu = computed(() => props.product
   ? props.project ? productMenu.slice(0, 2) : [...productMenu, platformMenu[1]]
@@ -63,7 +63,6 @@ function toggle(name: string) {
         class="side-link" @click="emit('page', link.key)">
         <component :is="link.icon" />{{ link.text }}
       </button>
-      <button v-if="!product" class="side-link" @click="emit('resources')"><Laptop />我的资源</button>
     </nav>
     <nav aria-label="产品与项目" class="side-section catalog">
       <h2>产品与项目</h2>
@@ -85,6 +84,9 @@ function toggle(name: string) {
           </button>
         </div>
       </div>
+    </nav>
+    <nav v-if="product" aria-label="个人" class="personal-nav">
+      <button class="side-link" @click="emit('page', 'resources')"><Laptop />我的资源</button>
     </nav>
   </div>
 </template>

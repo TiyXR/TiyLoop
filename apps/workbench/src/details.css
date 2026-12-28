@@ -1,16 +1,20 @@
-.el-dialog.selection, .el-drawer.task-detail {
+.el-dialog.selection {
+  --el-dialog-border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
   color: var(--ink);
   background: var(--surface);
   box-shadow: 0 16px 48px #17152418;
 }
-.el-drawer.task-detail { --el-drawer-padding-primary: 26px; }
-.task-detail .el-drawer__header, .selection .el-dialog__header {
+.selection .el-dialog__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 22px;
+  padding: 20px 22px 0;
   margin: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: none;
   color: var(--ink);
   font-size: 16px;
 }
@@ -34,9 +38,10 @@
 .timeline svg { color: var(--good); width: 16px; }
 .timeline .step { flex: none; width: 7px; height: 7px; margin: 0 4.5px; background: var(--dim); border-radius: 50%; }
 .timeline .step.live { background: var(--info); }
-.el-dialog.selection { --el-dialog-border-radius: 18px; padding: 0; }
-.selection .el-dialog__header { border-bottom: none; padding: 20px 22px 0; }
-.selection .el-dialog__body { padding: 6px 24px 0; color: var(--body); }
+.selection .el-dialog__body { padding: 6px 24px 0; color: var(--body); overflow-y: auto; min-height: 0; }
+.task-detail .el-dialog__body { padding: 18px 24px 26px; color: var(--ink); }
+.task-detail .el-dialog__header { padding: 15px 18px 15px 24px; border-bottom: 1px solid var(--hair); }
+.task-machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 0 16px; }
 .selection-title { font-size: 13px; margin-bottom: 20px; color: var(--muted); overflow-wrap: anywhere; }
 .choice { display: flex; gap: 12px; align-items: center; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-top: 10px; }
 .choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -45,3 +50,6 @@
 .choice:hover { border-color: var(--highlight); }
 .choice svg + svg { margin-left: auto; }
 .selection .el-dialog__footer { display: flex; align-items: center; justify-content: flex-end; padding: 26px 24px 20px; gap: 16px; }
+@media (max-width: 520px) {
+  .selection .el-dialog__header, .selection .el-dialog__body, .selection .el-dialog__footer { padding-inline: 16px; }
+}

@@ -16,15 +16,17 @@
 
 ## 开发者和本地执行机
 
-开发者在「平台 → 我的资源」管理个人的本地执行机。打开一台机器，选择该机已登录的本人 AI 账号、允许用于开发测试的文件夹和每块盘的容量上限。可设为个人默认。点「绑定执行机」可试用其他已登记的示例设备。
+「我的资源」是平台下的独立页面。点「设置」修改本人的本地执行机。选择该机已登录的本人 AI 账号、允许用于开发测试的文件夹和每块盘的容量上限。可设为个人默认。点「绑定执行机」可试用其他已登记的示例设备。
 
-「需求开发」和「现场问题」输入区显示本次执行机。直接提交沿用个人默认，点机器名可单独改这次任务，也可进入「我的资源」。离线、未登录或空间不足时保留输入，指出原因，允许改选。进入任务详情才显示开发者、执行机、目录、账号和容量。执行中调整默认值不会改派。
+每台机器旁有「删除绑定」。先显示机器名和删除范围，取消或按 Esc 可放弃。确认后移除个人设置，保留实际文件、本机登录、已安装的执行机和历史任务。离线也能删除。任务正在使用时显示原因，结束后可删。删除默认机不自动指定替代机，最后一台移除后可重新绑定。
+
+「需求开发」和「现场问题」只在提交按钮旁显示一个执行机下拉框，默认沿用个人默认机。展开后列出本人绑定的全部本地执行机，选择即切换本次任务。在「我的资源」管理后，点「返回任务」接着填写。离线、未登录或空间不足时保留输入，指出原因，允许改选。进入任务详情才显示开发者、执行机、目录、账号和容量。执行中调整默认值不会改派。
 
 演示的当前开发者是林舟。每台机器的目录和账号来自固定样例，每盘选一个已探测的工作目录，可启用多盘。新任务演示需在单盘放下 12 GB，按顺序选取首个满足条件的目录。可用量取磁盘剩余和个人上限扣除已用量后的较小值。原型只演示选择与记录，不读取真实机器、文件夹或登录信息，不分配磁盘空间，不执行脚本。
 
 现场问题另有项目自己的现场机器。开发者选择的本地执行机负责 AI 分析和修复，现场执行器只负责采集、复现、应用变更和原机复测。可以在原问题详情对照两台机器及各自的步骤。
 
-待补充现场机器、待继续修复或需重新调查的任务可在详情中更换本地执行机。因现场换版或本线已有新补丁而需要重新核对时，也要重新检查原执行资源。若原机器的账号、目录或容量设置已变化，先在原任务重新选机，保留旧结果。重新选机本身不启动任务，也不会改变现场目标。
+待补充现场机器、待继续修复或需重新调查的任务在任务行用同样的下拉框更换本地执行机。因现场换版或本线已有新补丁而需要重新核对时，也要重新检查原执行资源。若原机器的账号、目录或容量设置已变化，先在原任务重新选机，保留旧结果。重新选机本身不启动任务，也不会改变现场目标。
 
 ## 现场问题如何交付
 
@@ -84,11 +86,13 @@ npm run build
 
 ## 设计选型
 
-已核对 [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 的[个人机器与工作目录](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/deployment.md#workers-and-runners)、[工作根目录接口](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/openapi.yaml)和[许可](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE)（主体 MIT）。优先复用机主登记、本机登录、能力探测和工作目录，沿用 Vue 3.5.48 [表单](https://vuejs.org/guide/essentials/forms.html)和 Element Plus 2.14.10 [抽屉](https://element-plus.org/en-US/component/drawer.html)，均为 MIT。主仓补充个人资源设置、单任务选机和本地与现场的分工，替换只记录一台现场机器的表示。原生默认根目录与会话选机不足以证明每个工单能指定机器、目录和容量，此项留到实机验收，不新增调度器或修改 Fork。
+「我的资源」复用工作台的平台导航和主内容区。选机复用 [Vue 的表单绑定](https://vuejs.org/guide/essentials/forms.html)与[原生下拉框](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)，移除选机面板与常驻机器列表。任务详情、绑定、编辑和确认删除复用 [Element Plus 2.14.10](https://github.com/element-plus/element-plus/releases/tag/2.14.10) 的[居中对话框](https://element-plus.org/en-US/component/dialog)（[MIT](https://github.com/element-plus/element-plus/blob/2.14.10/LICENSE)），按 [WAI-ARIA 模态对话框模式](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)处理键盘和焦点。移除右侧滑出面板和多级返回，窄屏只保留左侧导航。个人绑定归主仓管理，不调用引擎注销机器。
+
+已核对 [LoopForge v0.4.6](https://github.com/Tencent/LoopForge/releases/tag/v0.4.6) 的[个人机器与工作目录](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/deployment.md#workers-and-runners)、[工作根目录接口](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/openapi.yaml)和[许可](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE)（主体 MIT）。优先复用机主登记、本机登录、能力探测和工作目录，沿用 Vue 3.5.48 [表单](https://vuejs.org/guide/essentials/forms.html)和 Element Plus 2.14.10 [对话框](https://element-plus.org/en-US/component/dialog)，均为 MIT。主仓补充个人资源设置、单任务选机和本地与现场的分工，替换只记录一台现场机器的表示。原生默认根目录与会话选机不足以证明每个工单能指定机器、目录和容量，此项留到实机验收，不新增调度器或修改 Fork。
 
 同一浏览器的离线演示使用浏览器原生 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request) 独占写操作，借助 [Broadcast Channel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) 告知其他窗口动作。无需新增依赖、轮询或用本地存储抢锁。按产品和维护线统一限制开发、修复和发布，取代仅依赖发布中标志的判断。跨设备的正式裁决沿用[既定技术栈和许可](../architecture/technology.md)，用 [GORM 事务](https://gorm.io/docs/transactions.html) 与 [MySQL 8.4 行锁](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)保护占用登记，不另建锁服务。
 
-参考 [GitLab 的发布与环境部署记录](https://docs.gitlab.com/user/get_started/get_started_deploy_release/)，复用现有发布和项目更新逻辑、[Vue 3.5.48 的计算属性](https://vuejs.org/guide/essentials/computed.html)与 [Element Plus 2.14.10 的抽屉](https://element-plus.org/en-US/component/drawer.html)（均为 MIT）。工作台补充现场问题和修复版本的关联、原项目操作与复测结论，移除所有现场问题到时自动解决的演示逻辑。不增加依赖，不接入外部发布平台。
+参考 [GitLab 的发布与环境部署记录](https://docs.gitlab.com/user/get_started/get_started_deploy_release/)，复用现有发布和项目更新逻辑、[Vue 3.5.48 的计算属性](https://vuejs.org/guide/essentials/computed.html)与 [Element Plus 2.14.10 的对话框](https://element-plus.org/en-US/component/dialog)（均为 MIT）。工作台补充现场问题和修复版本的关联、原项目操作与复测结论，移除所有现场问题到时自动解决的演示逻辑。不增加依赖，不接入外部发布平台。
 
 参考 [GitLab 选择分支起点的方式](https://docs.gitlab.com/user/project/repository/branches/)，本原型仅从当前产品已发布的版本中选择起点。复用 [Vue 3.5.48](https://github.com/vuejs/core/releases/tag/v3.5.48) 的[原生下拉框绑定](https://vuejs.org/guide/essentials/forms.html)与 [Element Plus 2.14.10](https://github.com/element-plus/element-plus/releases/tag/2.14.10) 的表单对话框。两者均为 MIT，无需增加依赖。移除产品固定单一目标和按全产品最后一次发布推断更新目标的逻辑。维护线归属、四段编号和按项目选择是工作台的业务交互。本地演示不创建真实 Git 分支。
 
@@ -96,6 +100,6 @@ npm run build
 
 [npm 的 SemVer](https://github.com/npm/node-semver) 用三段数字表示正式版本，[NuGet 规范化](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning)会省略末位零。原型只从示例产品的目标维护线和既有记录展示建议号，移除三段自增逻辑。正式编号将由 Release 服务统一分配，工作台只显示其结果。
 
-沿用[主仓技术选型](../architecture/technology.md)及 [LoopForge 的视觉约定](https://github.com/Tencent/LoopForge/blob/v0.4.6/design.md)。使用 [Vue 单文件组件](https://vuejs.org/api/sfc-spec.html)和 [Element Plus 抽屉](https://element-plus.org/en-US/component/drawer.html)提供页面和键盘交互。使用 [Lucide Vue](https://lucide.dev/guide/vue/) 的线性图标，保留[来源与许可](https://github.com/lucide-icons/lucide/blob/main/LICENSE)。主题色只用于品牌、明确的状态和主要操作。
+沿用[主仓技术选型](../architecture/technology.md)及 [LoopForge 的视觉约定](https://github.com/Tencent/LoopForge/blob/v0.4.6/design.md)。使用 [Vue 单文件组件](https://vuejs.org/api/sfc-spec.html)和 [Element Plus 对话框](https://element-plus.org/en-US/component/dialog)提供页面和键盘交互。使用 [Lucide Vue](https://lucide.dev/guide/vue/) 的线性图标，保留[来源与许可](https://github.com/lucide-icons/lucide/blob/main/LICENSE)。主题色只用于品牌、明确的状态和主要操作。
 
 用 [vite-plugin-singlefile](https://github.com/richardtallent/vite-plugin-singlefile)（MIT）生成可直接打开的离线演示，使用 [Playwright](https://playwright.dev/docs/browsers)（Apache-2.0）在本机浏览器验证。依赖版本见工作台锁文件。示例任务和进度模拟与界面组件分开，接入真实业务接口时移除模拟逻辑。此次不创建业务服务或修改执行引擎。

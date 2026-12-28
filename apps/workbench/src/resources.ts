@@ -1,4 +1,4 @@
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 // Synthetic inventory returned for the signed-in developer in this offline preview.
 export const developer = { id: 'lin', name: '林舟' }
@@ -80,6 +80,11 @@ export function inspect(machine: Machine, config = machine.binding) {
   }
   return { reason: '空间不足，单盘需 ' + required + ' GB' }
 }
+
+export const boundMachines = computed(() => machines.filter(m => m.binding).map(machine => {
+  const { reason, free } = inspect(machine)
+  return { machine, reason, free }
+}))
 
 export function selectedMachine(id?: string) {
   return machines.find(m => m.id === (id ?? defaultId.value) && m.binding)

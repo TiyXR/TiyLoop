@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ElDialog, ElDrawer } from 'element-plus'
-import { Check, ChevronRight, House, Inbox, Menu, Monitor, Moon, PanelLeftOpen, Search, Sun, X } from '@lucide/vue'
+import { Check, ChevronRight, House, Inbox, Laptop, Menu, Monitor, Moon, PanelLeftOpen, Search, Sun, X } from '@lucide/vue'
 import Sidebar from './Sidebar.vue'
 import Composer from './Composer.vue'
 import Tasks from './Tasks.vue'
@@ -33,7 +33,7 @@ const list = ref<InstanceType<typeof Tasks>>()
 const detail = ref<Task | null>(null)
 const chooseFor = ref<Task | null>(null)
 const machine = ref('')
-const resourceView = ref<{ draft?: Draft; task?: Task }>()
+const returnToTask = shallowRef<() => void>()
 const notice = ref<Task | null>(null)
 const mobileMenu = ref(false)
 const folded = ref(false)
@@ -75,7 +75,7 @@ watch([dark, width], () => {
 const title = computed(() => ({
   tasks: project.value ? '现场问题' : '全部任务', features: '需求开发',
   projects: '交付项目', products: '全部产品', machines: '现场机器',
-  releases: '版本管理', deployments: '部署记录', inbox: '待我处理',
+  releases: '版本管理', deployments: '部署记录', inbox: '待我处理', resources: '我的资源',
 })[page.value])
 const inboxCount = computed(() => tasks.value.filter(needsAction).length)
 const visible = computed(() => tasks.value.filter(t => {
@@ -88,7 +88,9 @@ const visible = computed(() => tasks.value.filter(t => {
 }))
 
 function visit(target: Page) {
-  if (target === 'products' || target === 'inbox') {
+  if (target !== 'resources') returnToTask.value = undefined
+  else if (page.value === 'tasks' || page.value === 'features' || page.value === 'inbox') rememberTaskPage()
+  if (target === 'products' || target === 'inbox' || target === 'resources') {
     project.value = null
     product.value = null
   } else if (target === 'features' || target === 'releases') {
@@ -146,7 +148,7 @@ async function search() {
 
 function onKey(e: KeyboardEvent) {
   if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value && !resourceView.value) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value) {
     e.preventDefault()
     search()
   }
@@ -161,21 +163,33 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
-function openResources(draft?: Draft) {
-  mobileMenu.value = false
-  resourceView.value = { draft }
-}
-function chooseRunner(id: string) {
-  const { draft, task } = resourceView.value ?? {}
-  if (draft) draft.runnerId = id
-  if (task && canChooseRunner(task)) {
-    const machine = selectedMachine(id)
-    const execution = machine && inspect(machine).assignment
-    if (!execution) return
-    task.execution = execution
-    task.progress.push('下一步使用' + execution.name)
+function rememberTaskPage() {
+  const from = {
+    product: product.value, project: project.value, page: page.value, tab: list.value?.tab,
+    query: query.value, search: searchOpen.value,
+    top: content.value?.scrollTop ?? 0, notice: notice.value,
   }
-  resourceView.value = undefined
+  returnToTask.value = async () => {
+    product.value = from.product
+    project.value = from.project
+    visit(from.page)
+    searchOpen.value = from.search
+    query.value = from.query
+    notice.value = from.notice
+    await nextTick()
+    if (list.value && from.tab) list.value.tab = from.tab
+    await nextTick()
+    content.value?.scrollTo(0, from.top)
+  }
+}
+
+function chooseRunner(task: Task, id: string) {
+  if (!canChooseRunner(task)) return
+  const machine = selectedMachine(id)
+  const execution = machine && inspect(machine).assignment
+  if (!execution || (id === task.execution.id && !needsRunner(task))) return
+  task.execution = execution
+  task.progress.push('下一步使用' + execution.name)
 }
 
 function create(draft: Draft, accepted: () => void) {
@@ -188,10 +202,7 @@ function create(draft: Draft, accepted: () => void) {
 }
 
 function action(task: Task) {
-  if (needsRunner(task)) {
-    resourceView.value = { task }
-    return
-  }
+  if (needsRunner(task)) return
   if (isDelivery(task)) {
     performSiteAction(task)
     if (page.value === 'inbox') notice.value = task
@@ -239,13 +250,15 @@ function afterResume(task: Task) {
         <Inbox /><i v-if="inboxCount" class="unread"></i>
       </button>
       <button class="rail-btn" aria-label="搜索任务" title="搜索任务 (Ctrl K)" @click="search"><Search /></button>
+      <button v-if="folded" class="rail-btn" aria-label="打开我的资源" title="我的资源" :aria-current="page === 'resources' ? 'page' : undefined"
+        @click="visit('resources')"><Laptop /></button>
       <button class="rail-btn theme" :aria-label="dark ? '浅色模式' : '深色模式'" :title="dark ? '浅色模式' : '深色模式'" @click="dark = !dark">
         <Sun v-if="dark" /><Moon v-else />
       </button>
     </nav>
     <aside v-if="!small && !folded" class="sidebar">
       <Sidebar :page="page" :product="product" :project="project" :mobile="false"
-        @page="visit" @select="select" @resources="openResources()" @close="folded = true" />
+        @page="visit" @select="select" @close="folded = true" />
       <div class="resize" role="separator" aria-label="调整侧栏宽度" aria-orientation="vertical"
         tabindex="0" :aria-valuenow="width" :aria-valuemin="238" :aria-valuemax="380"
         @pointerdown="($event.currentTarget as HTMLElement).setPointerCapture($event.pointerId)"
@@ -258,6 +271,7 @@ function afterResume(task: Task) {
         <button v-else-if="folded" class="icon-btn" aria-label="展开侧栏" @click="folded = false"><PanelLeftOpen /></button>
         <nav aria-label="当前位置" class="breadcrumbs">
           <button @click="visit('products')">平台</button>
+          <template v-if="page === 'resources'"><ChevronRight /><span>我的资源</span></template>
           <template v-if="product">
             <ChevronRight /><button @click="select(product)">{{ product.name }}</button>
           </template>
@@ -286,7 +300,7 @@ function afterResume(task: Task) {
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
             <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
               :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
-              :locked="!project && !!busy" @choose="openResources" @submit="create" />
+              :locked="!project && !!busy" @manage="visit('resources')" @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
               <input ref="searchBox" v-model="query" placeholder="搜索任务、产品或项目" aria-label="搜索全部任务"
@@ -298,8 +312,10 @@ function afterResume(task: Task) {
               <button class="text-link" @click="detail = notice">查看详情</button>
             </p>
             <Tasks ref="list" :tasks="visible" :inbox="page === 'inbox'" :platform="!product" :project="!!project"
-              :features="page === 'features'" :query="query" @action="action" @detail="detail = $event" @clear="visit('tasks')" />
+              :features="page === 'features'" :query="query" @choose="chooseRunner" @manage="visit('resources')"
+              @action="action" @detail="detail = $event" @clear="visit('tasks')" />
           </template>
+          <Resources v-else-if="page === 'resources'" :tasks="tasks" :returning="!!returnToTask" @back="returnToTask?.()" />
           <Versions v-else-if="page === 'releases' && product && line" :key="scopeKey" :product="product"
             v-model="releasePicks[scopeKey]" :line="line" :tasks="visible" @develop="develop" />
           <BusinessList v-else :key="page + (project?.name ?? '')" :page="page" :product="product" :project="project" @select="select"/>
@@ -309,16 +325,13 @@ function afterResume(task: Task) {
     <ElDrawer v-if="small" v-model="mobileMenu" direction="ltr" size="min(320px, 92%)" title="导航"
       :with-header="false" class="mobile-nav">
       <Sidebar :page="page" :product="product" :project="project" mobile
-        @page="visit" @select="select" @resources="openResources()" @close="mobileMenu = false" />
+        @page="visit" @select="select" @close="mobileMenu = false" />
       <div class="mobile-actions">
         <button class="side-link" @click="visit('inbox')"><Inbox />待我处理</button>
         <button class="side-link" @click="dark = !dark"><Sun v-if="dark"/><Moon v-else />{{ dark ? '浅色模式' : '深色模式' }}</button>
       </div>
     </ElDrawer>
-    <Resources v-if="resourceView" :choosing="!!resourceView.draft || !!resourceView.task"
-      :selected="resourceView.task?.execution.id ?? resourceView.draft?.runnerId"
-      @choose="chooseRunner" @close="resourceView = undefined" />
-    <TaskDetail :task="detail" @close="detail = null" @action="action" @choose="resourceView = { task: $event }" />
+    <TaskDetail :task="detail" @close="detail = null" @action="action" />
     <ElDialog class="selection" :model-value="!!chooseFor" title="选择出现问题的现场机器" align-center
       width="min(410px, 92%)" destroy-on-close :show-close="false" @update:model-value="chooseFor = null">
       <template #header="{ titleId }">

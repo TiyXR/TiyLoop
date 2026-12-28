@@ -23,6 +23,9 @@
 .side-link[aria-current], .product-row.current { color: var(--ink); font-weight: 600; background: var(--active); }
 .side-link[aria-current] svg { color: var(--ink); }
 .catalog { margin-top: 24px; border-top: 1px solid var(--hair); padding-top: 23px; }
+.personal-nav { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.sidebar .side-content:has(.personal-nav) { display: flex; flex-direction: column; padding-bottom: 10px; }
+.sidebar .side-content:has(.personal-nav) .catalog { flex: 1; overflow-y: auto; min-height: 105px; scrollbar-width: thin; }
 .product-row { justify-content: space-between; padding-right: 5px; }
 .product-btn { flex: 1; gap: 10px; padding: 9px 10px; font-weight: 520; }
 .product-row .icon-btn svg, .project-link svg { width: 16px; height: 16px; }
