@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Package, PackageCheck, Search, Wrench, X } from '@lucide/vue'
-import { label, needsAction, publishing, ready, releasedIn, subject, type Task } from './demo'
+import { label, needsAction, needsRunner, publishing, ready, releasedIn, subject, type Task } from './demo'
 import { siteStep } from './site-preview'
 
 const props = defineProps<{
@@ -26,7 +26,7 @@ const groups = computed(() => props.features ? [
   { key: 'done', name: props.project ? '已解决' : '已完成', items: props.tasks.filter(t => t.state === 'done') },
 ])
 const items = computed(() => groups.value.find(g => g.key === tab.value)!.items.map(task => {
-  const step = siteStep(task)
+  const step = needsRunner(task) ? { kind: 'choose', text: '选择本地执行机', hint: '原执行资源已变化' } : siteStep(task)
   return { task, step, subtitle: [rowScope(task), step?.hint].filter(Boolean).join(' · ') }
 }))
 const icons = { needsMachine: CircleAlert, needsRepair: Wrench, needsPatch: Package, needsUpdate: PackageCheck, failed: CircleX, working: CircleDashed, done: CircleCheck }
@@ -76,7 +76,7 @@ defineExpose({ reset })
           去发布<ArrowRight />
         </button>
         <button v-else-if="needsAction(task)" class="inline-action" @click="emit('action', task)">
-          {{ task.state === 'needsMachine' ? '选择机器' : '重新处理' }}<ArrowRight />
+          {{ task.state === 'needsMachine' ? '选择现场机器' : '重新处理' }}<ArrowRight />
         </button>
         <span v-else class="state-label" role="status">{{ label(task) }}</span>
         <span class="row-time">{{ task.time }}</span>

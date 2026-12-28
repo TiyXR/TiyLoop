@@ -40,12 +40,12 @@ test('单击提交，列表只出现一次，处理经过须主动打开', async
 test('缺信息时只补机器，取消保留任务，继续后三级视图一致', async t => {
   const { page, button, row } = await open(t)
   const title = '出库单打印时出现空白页'
-  await button('选择机器').click()
+  await button('选择现场机器').click()
   assert.equal(await button('继续处理').isDisabled(), true)
   await button('取消').click()
   await button('查看详情，' + title).click()
   await page.getByRole('dialog').getByText('打印预览.png').waitFor()
-  await page.getByRole('dialog').getByRole('button', { name: '选择机器' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '选择现场机器' }).click()
   const options = page.locator('.choice')
   await options.last().click()
   const x = await options.locator('svg:first-of-type').evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().left))

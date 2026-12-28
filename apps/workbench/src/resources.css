@@ -1,0 +1,61 @@
+.composer-actions .machine-pick { margin-left: auto; }
+.machine-pick svg:last-child { width: 14px; }
+.composer-actions .machine-pick + .primary { margin-left: 0; }
+.resources .el-drawer__header { gap: 8px; padding-left: 18px; }
+.resources .el-drawer__header .icon-btn { flex: none; }
+.resources .el-drawer__header strong { flex: 1; }
+.resources-list { margin: 15px 0; }
+.resources-list button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+  border-radius: 10px;
+  padding: 13px 12px;
+  min-height: 68px;
+}
+.resources-list button:hover:not(:disabled) { background: var(--hover); }
+.resources-list [aria-pressed=true] { background: var(--pale); color: var(--highlight); }
+.resources-list button > span { flex: 1; }
+.resources-list strong { font-weight: 550; }
+.resources-list small { margin-left: 10px; color: var(--highlight); font-size: 12px; }
+.machine-note { display: block; color: var(--muted); margin-top: 2px; font-size: 13px; }
+.resources .text-link, .settings legend, .settings label.limit, .settings label.default-choice, .resource-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.resources .text-link { padding: 10px 12px; font-size: 13px; }
+.settings label { display: grid; gap: 6px; margin-top: 14px; }
+.settings select, .settings input[type=number] {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-width: 0;
+  min-height: 37px;
+}
+.settings fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px 16px; margin: 20px 0 0; min-width: 0; }
+.settings legend { padding: 0 6px; font-weight: 600; }
+.settings fieldset > p { color: var(--muted); font-size: 13px; }
+.settings input[type=number] { width: 95px; margin-left: auto; }
+.settings input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+.resources p.remaining { color: var(--good); margin-top: 10px; }
+.settings .capacity-note { color: var(--warning); margin-top: 12px; }
+.resource-actions { margin-top: 22px; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .composer-actions .machine-pick { font-size: 12px; padding: 5px 2px; gap: 3px; }
+  .machine-pick svg:first-child { display: none; }
+  .composer-actions .machine-pick + .primary { min-width: 96px; padding: 6px 8px; gap: 5px; }
+}
+@media (max-width: 465px) {
+  .composer-actions { flex-wrap: wrap; }
+  .composer-actions .machine-pick { order: -1; flex-basis: 100%; justify-content: flex-start; }
+  .composer-actions .machine-pick + .primary { margin-left: auto; }
+}
+@media (max-width: 440px) {
+  .el-drawer.resources { --el-drawer-padding-primary: 18px; }
+}

@@ -6,10 +6,12 @@ import Sidebar from './Sidebar.vue'
 import Composer from './Composer.vue'
 import Tasks from './Tasks.vue'
 import TaskDetail from './TaskDetail.vue'
+import Resources from './Resources.vue'
 import BusinessList from './BusinessList.vue'
 import LinePicker from './LinePicker.vue'
 import Versions from './Versions.vue'
-import { draftKey, isDelivery, needsAction, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
+import { canChooseRunner, draftKey, isDelivery, needsAction, needsRunner, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
+import { inspect, selectedMachine } from './resources'
 import { currentRelease } from './maintenance'
 import { performSiteAction } from './site-preview'
 import { lineActivity, supportsLineLock } from './line-lock'
@@ -31,6 +33,7 @@ const list = ref<InstanceType<typeof Tasks>>()
 const detail = ref<Task | null>(null)
 const chooseFor = ref<Task | null>(null)
 const machine = ref('')
+const resourceView = ref<{ draft?: Draft; task?: Task }>()
 const notice = ref<Task | null>(null)
 const mobileMenu = ref(false)
 const folded = ref(false)
@@ -117,7 +120,7 @@ function selectLine(target: Line) {
     const key = draftKey(group, null, target)
     const draft = drafts.get(scopeKey.value)
     const other = drafts.get(key)
-    if (draft && !other?.text && !other?.attachments.length && !other?.conditions.length) {
+    if (draft && !other?.text && !other?.attachments.length && !other?.conditions.length && !other?.runnerId) {
       drafts.set(key, draft)
       drafts.delete(scopeKey.value)
     }
@@ -143,7 +146,7 @@ async function search() {
 
 function onKey(e: KeyboardEvent) {
   if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value && !resourceView.value) {
     e.preventDefault()
     search()
   }
@@ -158,6 +161,23 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
+function openResources(draft?: Draft) {
+  mobileMenu.value = false
+  resourceView.value = { draft }
+}
+function chooseRunner(id: string) {
+  const { draft, task } = resourceView.value ?? {}
+  if (draft) draft.runnerId = id
+  if (task && canChooseRunner(task)) {
+    const machine = selectedMachine(id)
+    const execution = machine && inspect(machine).assignment
+    if (!execution) return
+    task.execution = execution
+    task.progress.push('下一步使用' + execution.name)
+  }
+  resourceView.value = undefined
+}
+
 function create(draft: Draft, accepted: () => void) {
   if (!product.value) return
   submit(product.value, project.value, draft, () => {
@@ -168,6 +188,10 @@ function create(draft: Draft, accepted: () => void) {
 }
 
 function action(task: Task) {
+  if (needsRunner(task)) {
+    resourceView.value = { task }
+    return
+  }
   if (isDelivery(task)) {
     performSiteAction(task)
     if (page.value === 'inbox') notice.value = task
@@ -221,7 +245,7 @@ function afterResume(task: Task) {
     </nav>
     <aside v-if="!small && !folded" class="sidebar">
       <Sidebar :page="page" :product="product" :project="project" :mobile="false"
-        @page="visit" @select="select" @close="folded = true" />
+        @page="visit" @select="select" @resources="openResources()" @close="folded = true" />
       <div class="resize" role="separator" aria-label="调整侧栏宽度" aria-orientation="vertical"
         tabindex="0" :aria-valuenow="width" :aria-valuemin="238" :aria-valuemax="380"
         @pointerdown="($event.currentTarget as HTMLElement).setPointerCapture($event.pointerId)"
@@ -262,7 +286,7 @@ function afterResume(task: Task) {
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
             <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
               :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
-              :locked="!project && !!busy" @submit="create" />
+              :locked="!project && !!busy" @choose="openResources" @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
               <input ref="searchBox" v-model="query" placeholder="搜索任务、产品或项目" aria-label="搜索全部任务"
@@ -285,17 +309,20 @@ function afterResume(task: Task) {
     <ElDrawer v-if="small" v-model="mobileMenu" direction="ltr" size="min(320px, 92%)" title="导航"
       :with-header="false" class="mobile-nav">
       <Sidebar :page="page" :product="product" :project="project" mobile
-        @page="visit" @select="select" @close="mobileMenu = false" />
+        @page="visit" @select="select" @resources="openResources()" @close="mobileMenu = false" />
       <div class="mobile-actions">
         <button class="side-link" @click="visit('inbox')"><Inbox />待我处理</button>
         <button class="side-link" @click="dark = !dark"><Sun v-if="dark"/><Moon v-else />{{ dark ? '浅色模式' : '深色模式' }}</button>
       </div>
     </ElDrawer>
-    <TaskDetail :task="detail" @close="detail = null" @action="action" />
-    <ElDialog class="selection" :model-value="!!chooseFor" title="选择出现问题的机器" align-center
+    <Resources v-if="resourceView" :choosing="!!resourceView.draft || !!resourceView.task"
+      :selected="resourceView.task?.execution.id ?? resourceView.draft?.runnerId"
+      @choose="chooseRunner" @close="resourceView = undefined" />
+    <TaskDetail :task="detail" @close="detail = null" @action="action" @choose="resourceView = { task: $event }" />
+    <ElDialog class="selection" :model-value="!!chooseFor" title="选择出现问题的现场机器" align-center
       width="min(410px, 92%)" destroy-on-close :show-close="false" @update:model-value="chooseFor = null">
       <template #header="{ titleId }">
-        <strong :id="titleId">选择出现问题的机器</strong>
+        <strong :id="titleId">选择出现问题的现场机器</strong>
         <button class="icon-btn" aria-label="关闭选择" @click="chooseFor = null"><X /></button>
       </template>
       <p class="selection-title">{{ chooseFor && subject(chooseFor) }}</p>

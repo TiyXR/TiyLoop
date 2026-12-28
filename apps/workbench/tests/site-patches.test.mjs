@@ -63,7 +63,7 @@ test('复用现成补丁和调整本机设置都不另发版本', async t => {
   await tick(1500)
   await row(batch).getByText('已解决').waitFor()
   await button('杭州中心仓').click()
-  await button('选择机器').click()
+  await button('选择现场机器').click()
   await page.locator('.choice').last().click()
   await button('继续处理').click()
   await tick(3600)

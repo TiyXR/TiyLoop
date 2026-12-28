@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { ArrowUp, Check, ListChecks, Paperclip, Plus, X } from '@lucide/vue'
+import { ArrowUp, Check, ChevronDown, Laptop, ListChecks, Paperclip, Plus, X } from '@lucide/vue'
 import { emptyDraft, type Draft } from './demo'
+import { inspect, selectedMachine } from './resources'
 
 const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft>; base?: string; locked?: boolean }>()
-const emit = defineEmits<{ submit: [value: Draft, accepted: () => void] }>()
+const emit = defineEmits<{ submit: [value: Draft, accepted: () => void]; choose: [value: Draft] }>()
 const draft = ref(props.drafts.get(props.draftId) ?? emptyDraft())
+const machine = computed(() => selectedMachine(draft.value.runnerId))
+const unavailable = computed(() => machine.value ? inspect(machine.value).reason : '请先绑定本地执行机')
 const picker = ref<HTMLInputElement>()
 const fields = ref<HTMLInputElement[]>([])
 const input = ref<HTMLTextAreaElement>()
@@ -38,7 +41,7 @@ async function addCondition() {
 }
 
 function submit() {
-  if (submittedHeight.value || props.locked) return
+  if (submittedHeight.value || props.locked || unavailable.value) return
   if (!draft.value.text.trim()) {
     invalid.value = true
     input.value?.focus()
@@ -75,6 +78,7 @@ function submit() {
         <button type="button" :aria-label="'移除附件 ' + file" @click="draft.attachments.splice(index, 1)"><X /></button>
       </li>
     </ul>
+    <p v-if="unavailable" class="validation" role="alert">{{ unavailable }}，请检查执行机。</p>
     <div class="composer-actions">
       <input ref="picker" type="file" multiple hidden @change="attach">
       <button type="button" class="soft-btn" aria-label="添加附件" @click="picker?.click()">
@@ -83,7 +87,11 @@ function submit() {
       <button type="button" class="soft-btn" @click="addCondition">
         <Plus v-if="draft.conditions.length"/><ListChecks v-else />{{ draft.conditions.length ? '再加一条' : '完成条件' }}
       </button>
-      <button class="primary" type="submit" :disabled="!!submittedHeight || locked">
+      <button type="button" class="soft-btn machine-pick" :aria-label="'本地执行机，' + (machine?.name ?? '请选择')"
+        @click="emit('choose', draft)">
+        <Laptop />本地执行机 · {{ machine?.name ?? '请选择' }}<ChevronDown />
+      </button>
+      <button class="primary" type="submit" :disabled="!!submittedHeight || locked || !!unavailable">
         <template v-if="submittedHeight">已提交<Check /></template>
         <template v-else>{{ project ? '开始处理' : '开始开发' }}<ArrowUp /></template>
       </button>

@@ -26,7 +26,7 @@ defineEmits<{ select: [product: Product, project?: Project] }>()
       <li v-for="name in project.machines" :key="name">
         <details>
           <summary><Monitor />{{ name }}<span class="available">在线</span><ChevronRight /></summary>
-          <p>后台可用 · 桌面可用 · 当前版本 {{ project.installations[0] }}</p>
+          <p>现场执行器 · 后台可用 · 桌面可用 · 当前版本 {{ project.installations[0] }}</p>
         </details>
       </li>
     </template>

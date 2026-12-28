@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Building2, Check, ChevronRight, CircleDot, ClipboardList, Folder, Folders, History,
-  LayoutGrid, ListChecks, Monitor, Package, PanelLeftClose, ShoppingBag, Warehouse } from '@lucide/vue'
+  Laptop, LayoutGrid, ListChecks, Monitor, Package, PanelLeftClose, ShoppingBag, Warehouse } from '@lucide/vue'
 import { products, type Page, type Product, type Project } from './demo'
 
 const props = defineProps<{
@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   close: []
+  resources: []
   page: [key: Page]
   select: [product: Product, project?: Project]
 }>()
@@ -62,6 +63,7 @@ function toggle(name: string) {
         class="side-link" @click="emit('page', link.key)">
         <component :is="link.icon" />{{ link.text }}
       </button>
+      <button v-if="!product" class="side-link" @click="emit('resources')"><Laptop />我的资源</button>
     </nav>
     <nav aria-label="产品与项目" class="side-section catalog">
       <h2>产品与项目</h2>

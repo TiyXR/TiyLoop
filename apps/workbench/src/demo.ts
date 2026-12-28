@@ -1,6 +1,7 @@
 import { reactive, ref } from 'vue'
 import { currentRelease, lineFor } from './maintenance'
 import { delay, writeLine } from './line-lock'
+import { inspect, machines, selectedMachine, type Assignment } from './resources'
 
 export type MaintenanceLine = `${number}.${number}.${number}`
 export type Version = `${MaintenanceLine}.${number}`
@@ -74,7 +75,7 @@ export const products = reactive<Product[]>([
 
 export type State = 'needsMachine' | 'needsRepair' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'done'
 export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
-export type Draft = { text: string; conditions: string[]; attachments: string[] }
+export type Draft = { text: string; conditions: string[]; attachments: string[]; runnerId?: string }
 
 export interface Task extends Draft {
   id: number
@@ -85,6 +86,7 @@ export interface Task extends Draft {
   state: State
   time: string
   machine?: string
+  execution: Assignment
   localFix?: string
   fix?: { base: Version; summary: string; version?: Version }
   progress: string[]
@@ -97,6 +99,18 @@ export function isDelivery(task: Task) {
 
 export function needsAction(task: Task) {
   return task.state === 'needsMachine' || task.state === 'failed' || isDelivery(task)
+}
+
+export function canChooseRunner(task: Task) {
+  return !task.fix?.version && ['failed', 'needsMachine', 'needsRepair'].includes(task.state)
+}
+
+export function needsRunner(task: Task) {
+  if (!canChooseRunner(task)) return false
+  const machine = selectedMachine(task.execution.id)
+  const next = machine && inspect(machine).assignment
+  return !next || next.folder !== task.execution.folder || next.account !== task.execution.account ||
+    next.limit !== task.execution.limit
 }
 
 export function subject(task: Task) {
@@ -141,7 +155,7 @@ export function draftKey(product: Product, project: Project | null, line?: Line)
 function samples(): Task[] {
   const [warehouse, shop] = products
   const [hangzhou, ningbo] = warehouse.projects
-  const base = { ...emptyDraft(), product: warehouse, project: hangzhou }
+  const base = { ...emptyDraft(), product: warehouse, project: hangzhou, execution: inspect(machines[0]).assignment! }
   return [
     { ...base, id: 1, text: '出库单打印时出现空白页', time: '10:42', state: 'needsMachine',
       progress: ['已收到问题'], attachments: ['打印预览.png'], localFix: '已调整本机打印设置' },
@@ -149,7 +163,7 @@ function samples(): Task[] {
       machine: '二号工作台', progress: ['已核对现场版本', '正在复现'] },
     { ...base, id: 3, text: '批量导出盘点表时软件闪退', time: '09:35', state: 'needsPatch',
       machine: '一号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.1', summary: '修复批量导出盘点表时的闪退' },
-      progress: ['已核对现场版本 2.6.1.1', '已复现导出异常', '已修复闪退', '评审与测试通过'] },
+      progress: ['现场执行器已回传版本 2.6.1.1 和导出异常', '开发主机已分析并修复闪退', '评审与测试通过'] },
     { ...base, id: 4, text: '库存明细中缺少批次号', time: '昨天', state: 'done',
       progress: ['已找回批次字段', '已核对库存明细'], result: '库存明细已显示批次号，抽查的 5 条记录与入库单一致。' },
     { ...base, id: 5, text: '退货单无法保存', time: '昨天', state: 'done',
@@ -197,14 +211,14 @@ export async function investigate(task: Task) {
   task.state = 'working'
   task.startVersion = version
   task.machine ??= site.machines[0]
-  task.progress.push('正在调查')
+  task.progress.push(task.execution.name + ' 已请求现场采集', '正在调查')
   if (task.localFix) {
     await delay(3500)
-    task.progress.push(task.localFix)
+    task.progress.push('现场执行器已回传打印设置', task.execution.name + ' 已分析原因', task.localFix)
     return retest(task, version)
   }
   await delay(2000)
-  task.progress.push('已核对现场版本 ' + version)
+  task.progress.push('现场执行器已回传版本 ' + version + ' 和复现记录', task.execution.name + ' 已分析原因')
   await repair(task)
 }
 
@@ -238,9 +252,12 @@ export function usePreview() {
 
   function submit(product: Product, project: Project | null, draft: Draft, accepted: () => void, line?: Line) {
     if (!draft.text.trim()) return
-    function createTask() {
+    const machine = selectedMachine(draft.runnerId)
+    const execution = machine && inspect(machine).assignment
+    if (!execution) return
+    const createTask = () => {
       tasks.value.unshift({
-        id: nextId++, product, project, line: project ? undefined : line, state: 'working', time: '刚刚',
+        id: nextId++, product, project, execution, line: project ? undefined : line, state: 'working', time: '刚刚',
         startVersion: !project && line ? currentRelease(product, line)?.version ?? line.base : undefined,
         text: draft.text.trim(), conditions: draft.conditions.map(c => c.trim()).filter(Boolean),
         attachments: [...draft.attachments], progress: [],
