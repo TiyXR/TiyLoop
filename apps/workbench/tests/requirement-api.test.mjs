@@ -11,8 +11,13 @@ const visibleProduct = { id: 'sample', name: 'Catalog 核准产品' }
 const catalog = '/api/catalog/v1/products/sample/development-context'
 const submit = '/api/task/v1/products/sample/requirements'
 const task = '/api/task/v1/tasks/original-task'
-const storageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
-const savedSubmission = page => page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), storageKey)
+const actorA = '9007199254740993'
+const actorB = '9007199254740992'
+const legacyStorageKey = 'tiyloop.requirement.' + JSON.stringify(['live', 'sample', '2.6.1'])
+const actorStorageKey = actorId => 'tiyloop.requirement.v2.' + JSON.stringify(['live', actorId, 'sample', '2.6.1'])
+const savedSubmission = (page, actorId = actorA) =>
+  page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), actorStorageKey(actorId))
+const visible = (products = [visibleProduct], actorId = actorA) => ({ actorId, products })
 const taskRequests = traffic => traffic.filter(([, path]) => path === submit || path === task)
 const scope = 'data-product-id="sample" data-product-name="验证产品" data-maintenance-line="2.6.1"'
 const settings = {
@@ -33,15 +38,16 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, attributes = scope, list, reply, auth } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   const page = await session.newPage()
   page.setDefaultTimeout(4000)
-  if (stored) {
-    await page.addInitScript(({ key, stored }) => {
-      if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
-    }, { key: storageKey, stored })
+  if (stored || legacyRaw !== undefined) {
+    await page.addInitScript(({ key, stored, legacyKey, legacyRaw }) => {
+      if (stored && sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
+      if (legacyRaw !== undefined && sessionStorage.getItem(legacyKey) === null) sessionStorage.setItem(legacyKey, legacyRaw)
+    }, { key: actorStorageKey(actorA), stored, legacyKey: legacyStorageKey, legacyRaw })
   }
   const source = await readFile(process.env.WORKBENCH_PREVIEW ??
     new URL('../../../artifacts/design/workbench/index.html', import.meta.url), 'utf8')
@@ -61,7 +67,7 @@ async function open(t, { mode = 'live', width = 1200, stored, attributes = scope
     }
     if (url.origin === origin && url.pathname === productsRoute) {
       traffic.push([request.method(), url.pathname])
-      return list ? list(route, request) : route.fulfill({ json: { products: [visibleProduct] } })
+      return list ? list(route, request) : route.fulfill({ json: visible() })
     }
     if (url.origin === origin && [catalog, submit, task].includes(url.pathname)) {
       traffic.push([request.method(), url.pathname])
@@ -469,9 +475,7 @@ test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称',
     attributes: 'data-product-id="sample" data-maintenance-line="2.6.1"',
     list: (route, request) => {
       assert.equal(request.method(), 'GET')
-      return route.fulfill({ json: {
-        products: [{ id: 'Sample', name: '另一产品' }, visibleProduct],
-      } })
+      return route.fulfill({ json: visible([{ id: 'Sample', name: '另一产品' }, visibleProduct]) })
     },
     reply: (route, request, path) => {
       assert.equal(path, catalog)
@@ -486,9 +490,9 @@ test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称',
 })
 
 for (const [label, response, message] of [
-  ['目标缺失', { json: { products: [{ id: 'Sample', name: '不可回退项' }] } }, '当前产品不可用'],
-  ['目标重复', { json: { products: [visibleProduct, { ...visibleProduct, name: '重复名称' }] } }, '暂无法核对当前产品'],
-  ['产品名空白', { json: { products: [{ ...visibleProduct, name: '  ' }] } }, '暂无法核对当前产品'],
+  ['目标缺失', { json: visible([{ id: 'Sample', name: '不可回退项' }]) }, '当前产品不可用'],
+  ['目标重复', { json: visible([visibleProduct, { ...visibleProduct, name: '重复名称' }]) }, '暂无法核对当前产品'],
+  ['产品名空白', { json: visible([{ ...visibleProduct, name: '  ' }]) }, '暂无法核对当前产品'],
   ['会话失效', { status: 401, json: { code: 'authentication_required' } }, '会话已失效'],
   ['目录不可用', { status: 503, json: { code: 'catalog_unavailable' } }, '暂无法核对当前产品'],
 ]) {
@@ -512,7 +516,7 @@ test('历史恢复撤下已显示的产品与原单，重新按当前会话核�
   let returned = false
   const { page, button, traffic } = await open(t, {
     stored,
-    list: route => route.fulfill({ json: { products: returned ? [] : [visibleProduct] } }),
+    list: route => route.fulfill({ json: visible(returned ? [] : [visibleProduct]) }),
     reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
   })
   await button('查看详情，检查示例配置').click()
@@ -542,10 +546,10 @@ test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', as
     list: route => {
       if (++requests === 1) {
         started.resolve()
-        finishedOld = delayed.promise.then(() => route.fulfill({ json: { products: [visibleProduct] } })).catch(() => {})
+        finishedOld = delayed.promise.then(() => route.fulfill({ json: visible() })).catch(() => {})
         return finishedOld
       }
-      return route.fulfill({ json: { products: [] } })
+      return route.fulfill({ json: visible([]) })
     },
     reply: route => route.abort(),
   })
@@ -569,12 +573,12 @@ const sessionRequired = { status: 401, json: { code: 'authentication_required' }
 async function visibleAfterLogin(route, request) {
   const cookie = await request.headerValue('cookie')
   return cookie?.includes('agentflow_user=login-fixture')
-    ? route.fulfill({ json: { products: [visibleProduct] } })
+    ? route.fulfill({ json: visible() })
     : route.fulfill(sessionRequired)
 }
 
-async function fillLogin(page) {
-  await page.getByLabel('登录名', { exact: true }).fill('sample-user')
+async function fillLogin(page, login = 'sample-user') {
+  await page.getByLabel('登录名', { exact: true }).fill(login)
   await page.getByLabel('密码', { exact: true }).fill('fixture-password')
 }
 
@@ -683,6 +687,12 @@ test('退出响应成功但会话仍有效时不显示已退出，须显式重�
   assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
   assert.equal(await button('登录').count(), 0)
   assert.equal(exits, 1)
+  await returnFromHistory(page)
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  await page.reload()
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.equal(exits, 1)
   await button('重试退出').click()
   await page.getByText('已退出登录。', { exact: true }).waitFor()
   assert.equal(exits, 2)
@@ -724,4 +734,169 @@ test('退出期间迟到的提交回执不覆盖重新登录后的待核原键',
   assert.deepEqual(await savedSubmission(page), { key })
   assert.deepEqual(taskRequests(traffic), [['POST', submit]])
   assert.equal(await button('查看详情，检查示例配置').count(), 0)
+})
+
+function returnFromHistory(page) {
+  return page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+}
+
+for (const [label, actorId] of [['缺失', undefined], ['数值', 42], ['空白', ' 42'], ['零', '0'], ['前导零', '042']]) {
+  test('产品列表 actorId ' + label + '时保持工作台撤下', async t => {
+    const { page, traffic } = await open(t, {
+      stored: { key: 'original-key', id: record.id },
+      list: route => route.fulfill({ json: { products: [visibleProduct], actorId } }),
+      reply: route => route.abort(),
+    })
+    await page.getByRole('alert').filter({ hasText: '暂无法核对当前账号' }).waitFor()
+    assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+    assert.deepEqual(traffic, [['GET', productsRoute]])
+  })
+}
+
+test('同一标签页 A→B→A 时只恢复各自分区，B 无 A 的待核锁', async t => {
+  let actor = actorA
+  const stored = { key: 'a-only-key' }
+  const { page, button, traffic } = await open(t, {
+    stored,
+    list: route => route.fulfill(actor ? { json: visible([visibleProduct], actor) } : sessionRequired),
+    auth: (route, request, path) => {
+      actor = path === logoutRoute ? null : request.postDataJSON().login === 'account-b' ? actorB : actorA
+      return route.fulfill({ status: 204 })
+    },
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(actor, actorA)
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], stored.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      return route.fulfill({ json: record })
+    },
+  })
+  await button('核对原单').waitFor()
+  await button('退出登录').click()
+  await fillLogin(page, 'account-b')
+  await button('登录').click()
+  await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+  assert.equal(await button('核对原单').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await savedSubmission(page, actorB), null)
+  await button('退出登录').click()
+  await fillLogin(page, 'account-a')
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  await button('核对原单').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(await savedSubmission(page), { ...stored, id: record.id })
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+})
+
+test('旧槽既不自动查询也不锁定，只有原账号按旧键和原编号命中才迁移', async t => {
+  let actor = actorB
+  let wrongId = true
+  const legacy = { key: 'old-key', id: record.id }
+  const legacyRaw = JSON.stringify(legacy)
+  const { page, button, traffic } = await open(t, {
+    legacyRaw,
+    list: route => route.fulfill(actor ? { json: visible([visibleProduct], actor) } : sessionRequired),
+    auth: (route, request, path) => {
+      actor = path === logoutRoute ? null : actorA
+      return route.fulfill({ status: 204 })
+    },
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], legacy.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      if (actor === actorB) return route.fulfill({ status: 404, json: { code: 'task_not_found' } })
+      return route.fulfill({ json: wrongId ? { ...record, id: 'wrong-id', url: '/api/task/v1/tasks/wrong-id' } : record })
+    },
+  })
+  const oldSlot = () => page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey)
+  await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  await button('核对旧提交').click()
+  await page.getByText(/当前账号查不到这笔旧提交/).waitFor()
+  assert.equal(await oldSlot(), legacyRaw)
+  assert.equal(await savedSubmission(page, actorB), null)
+  assert.equal(await button('提交验证').isDisabled(), false)
+  await button('退出登录').click()
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对旧提交').click()
+  await page.getByText(/暂无法核对这笔旧提交/).waitFor()
+  assert.equal(await oldSlot(), legacyRaw)
+  assert.equal(await savedSubmission(page), null)
+  wrongId = false
+  await button('核对旧提交').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(await oldSlot(), null)
+  assert.deepEqual(await savedSubmission(page), legacy)
+  assert.deepEqual(taskRequests(traffic), [['POST', submit], ['POST', submit], ['POST', submit]])
+})
+
+for (const legacyRaw of [record.id, 'pending:', '{"key":"invalid key"}']) {
+  test('缺少有效归属凭据的旧记录保持原样 ' + legacyRaw, async t => {
+    const { page, button, traffic } = await open(t, {
+      legacyRaw,
+      reply: route => route.fulfill({ json: settings }),
+    })
+    await page.getByText(/联系 TiyLoop 管理员核对原单/).waitFor()
+    await button('提交验证').and(page.locator('button:not([disabled])')).waitFor()
+    assert.equal(await button('核对旧提交').count(), 0)
+    assert.deepEqual(taskRequests(traffic), [])
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+  })
+}
+
+test('退出请求在途时历史恢复只查会话，401 才结束待确认', async t => {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  t.after(release.resolve)
+  let signedOut = false
+  let exits = 0
+  const { page, button, traffic } = await open(t, {
+    stored: { key: 'original-key', id: record.id },
+    list: route => route.fulfill(signedOut ? sessionRequired : { json: visible() }),
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
+    auth: async (route, request, path) => {
+      assert.equal(path, logoutRoute)
+      exits++
+      started.resolve()
+      await release.promise
+      try { await route.fulfill({ status: 204 }) } catch { /* Pagehide can cancel the request. */ }
+    },
+  })
+  await button('查看详情，检查示例配置').waitFor()
+  await button('退出登录').click()
+  await started.promise
+  await returnFromHistory(page)
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert.equal(exits, 1)
+  release.resolve()
+  signedOut = true
+  await returnFromHistory(page)
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('tiyloop.exit-pending')), null)
+  assert.equal(exits, 1)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+})
+
+test('当前账号已有原单时保留其索引及旧槽', async t => {
+  const stored = { key: 'existing-key', id: record.id }
+  const legacyRaw = JSON.stringify({ key: 'old-key' })
+  const { page, button, traffic } = await open(t, {
+    stored, legacyRaw,
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : settings }),
+  })
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(await button('核对旧提交').isDisabled(), true)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
 })

@@ -12,22 +12,22 @@ import {
 const { scope } = defineProps<{ scope: ProductScope }>()
 const emit = defineEmits<{ scopeDenied: [status: number, message: string]; signOut: [] }>()
 const drafts = new Map<string, Draft>()
-const storageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
+const legacyStorageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
+const storageKey = scope.source === 'live'
+  ? 'tiyloop.requirement.v2.' + JSON.stringify([scope.source, scope.actorId, scope.productId, scope.maintenanceLine])
+  : legacyStorageKey
 interface SavedSubmission {
   key: string
   id?: string
 }
 
-function readSubmission(stored: string): Partial<SavedSubmission> {
-  // Older builds stored a bare task ID or a pending marker.
-  if (/^[A-Za-z0-9_-]+$/.test(stored)) return { id: stored }
-  if (stored === 'pending:') return {}
-  const value = JSON.parse(stored) as Partial<SavedSubmission> | null
-  if (typeof value?.key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value.key)) return {}
-  return {
-    key: value.key,
-    id: typeof value.id === 'string' && /^[A-Za-z0-9_-]+$/.test(value.id) ? value.id : undefined,
-  }
+function readSubmission(stored: string): SavedSubmission | undefined {
+  try {
+    const value = JSON.parse(stored) as Partial<SavedSubmission> | null
+    if (typeof value?.key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value.key)) return
+    if (value.id !== undefined && (typeof value.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value.id))) return
+    return { key: value.key, id: value.id }
+  } catch { /* Legacy markers, bare task IDs and malformed records are not claimable. */ }
 }
 
 function saveSubmission(submission: SavedSubmission) {
@@ -40,6 +40,7 @@ const contextError = ref('')
 const task = ref<Requirement>()
 const taskId = ref('')
 const submissionKey = ref('')
+const legacy = ref<{ raw: string; submission?: SavedSubmission }>()
 const detail = ref(false)
 const submitting = ref(false)
 const checking = ref(false)
@@ -70,6 +71,8 @@ const verification = computed(() => ({
 const canRecover = computed(() => scope.source === 'live' && !!submissionKey.value)
 const canContinue = computed(() => canRecover.value && !loadingContext.value && context.value?.canDevelop &&
   task.value?.submissionNotDispatched && !notice.value)
+const canAdoptLegacy = computed(() => !!legacy.value?.submission && !uncertain.value && !submissionKey.value &&
+  !taskId.value && !submitting.value && !checking.value)
 const subject = computed(() => task.value?.description.split('\n').find(line => line.trim())?.trim() ?? '')
 
 function hideTask() {
@@ -152,9 +155,13 @@ onMounted(() => {
     if (stored !== null) {
       uncertain.value = true
       const submission = readSubmission(stored)
-      submissionKey.value = submission.key ?? ''
-      taskId.value = submission.id ?? ''
+      submissionKey.value = submission?.key ?? ''
+      taskId.value = submission?.id ?? ''
       uncertain.value = !taskId.value
+    }
+    if (scope.source === 'live') {
+      const raw = sessionStorage.getItem(legacyStorageKey)
+      if (raw !== null) legacy.value = { raw, submission: readSubmission(raw) }
     }
   } catch { /* Keep unrecognized stored submissions locked. */ }
   if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + (submissionKey.value ? '' : recoveryHint)
@@ -163,7 +170,7 @@ onMounted(() => {
 })
 
 async function submit(draft: Draft, accepted: () => void) {
-  if (scope.source !== 'live' || submitting.value || uncertain.value || taskId.value || verification.value.reason) return
+  if (scope.source !== 'live' || submitting.value || checking.value || uncertain.value || taskId.value || verification.value.reason) return
   const description = draft.text.trim()
   const executionBindingId = draft.runnerId ?? context.value?.defaultMachineId
   if (!description || !executionBindingId) return
@@ -229,11 +236,16 @@ async function submit(draft: Draft, accepted: () => void) {
   }
 }
 
-function receive(result: Requirement, key: string) {
+function showTask(result: Requirement, key: string) {
+  submissionKey.value = key
   task.value = result
   taskId.value = result.id
   uncertain.value = false
   notice.value = ''
+}
+
+function receive(result: Requirement, key: string) {
+  showTask(result, key)
   try {
     saveSubmission({ key, id: result.id })
   } catch {
@@ -262,6 +274,38 @@ async function recover(continueIfUnsent = false) {
     checking.value = false
   }
 }
+
+async function recoverLegacy() {
+  const previous = legacy.value
+  if (!canAdoptLegacy.value || !previous?.submission) return
+  const { key, id } = previous.submission
+  const revision = readRevision
+  checking.value = true
+  notice.value = ''
+  try {
+    const result = await recoverRequirement(scope, key, id, false)
+    if (revision !== readRevision) return
+    if (sessionStorage.getItem(storageKey) !== null || sessionStorage.getItem(legacyStorageKey) !== previous.raw) {
+      notice.value = '原单索引已变化，旧提交仍待核对。'
+      return
+    }
+    saveSubmission({ key, id: result.id })
+    showTask(result, key)
+    try {
+      sessionStorage.removeItem(legacyStorageKey)
+      legacy.value = undefined
+    } catch {
+      notice.value = '已核对这笔旧提交，旧索引暂未清除。'
+    }
+  } catch (error) {
+    if (revision !== readRevision) return
+    if (error instanceof ApiError && error.status === 401) applyReadDenial(error)
+    else if (error instanceof ApiError && error.status === 404) notice.value = '当前账号查不到这笔旧提交。旧键仍保留。'
+    else notice.value = '暂无法核对这笔旧提交，请稍后重试。'
+  } finally {
+    checking.value = false
+  }
+}
 </script>
 
 <template>
@@ -282,10 +326,13 @@ async function recover(continueIfUnsent = false) {
           <div class="heading"><h1>需求开发</h1></div>
           <p class="line-bar">维护线 {{ scope.maintenanceLine }}</p>
           <Composer v-if="!taskId" draft-id="verification" :drafts="drafts" :project="false"
-            :verification="verification" :locked="uncertain" @submit="submit" />
+            :verification="verification" :locked="uncertain || checking" @submit="submit" />
           <p v-if="notice" class="notice verification-notice" role="status">{{ notice }}</p>
           <button v-if="uncertain && canRecover && !taskId" class="text-link" :disabled="checking || submitting"
             @click="recover()">核对原单</button>
+          <button v-if="legacy?.submission" class="text-link" :disabled="!canAdoptLegacy"
+            @click="recoverLegacy">核对旧提交</button>
+          <p v-else-if="legacy" class="notice verification-notice">{{ recoveryHint }}</p>
           <button v-if="contextError" class="text-link" :disabled="loadingContext || submitting"
             @click="loadContext">重新核对研发范围</button>
           <section v-if="scope.source === 'live' && taskId" class="task-list" aria-label="验证任务">

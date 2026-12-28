@@ -8,7 +8,7 @@ import App from './App.vue'
 import LiveLogin from './LiveLogin.vue'
 import { signIn, signOut } from './session-api'
 import RequirementWorkbench from './RequirementWorkbench.vue'
-import { ApiError, getProductName, scopeFrom } from './requirement-api'
+import { ApiError, getVisibleProduct, scopeFrom } from './requirement-api'
 
 const root = document.querySelector<HTMLElement>('#app')!
 
@@ -30,6 +30,24 @@ function showNotice(message: string, loading = false, action?: { label: string; 
 function mountLive(target: { productId: string; maintenanceLine: string }) {
   let pending: AbortController | undefined
   let app: ReturnType<typeof createApp> | undefined
+  const exitKey = 'tiyloop.exit-pending'
+  let exitPending = false
+
+  function rememberExit(value: boolean) {
+    exitPending = value
+    try {
+      if (value) sessionStorage.setItem(exitKey, '1')
+      else sessionStorage.removeItem(exitKey)
+    } catch { /* This document still keeps the intent on history restore. */ }
+  }
+
+  function needsExitConfirmation() {
+    try {
+      return exitPending || sessionStorage.getItem(exitKey) === '1'
+    } catch {
+      return exitPending
+    }
+  }
 
   function unmount() {
     app?.unmount()
@@ -84,11 +102,11 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
 
   async function openProduct(request: AbortController) {
     try {
-      const name = await getProductName(target.productId, request.signal)
+      const product = await getVisibleProduct(target.productId, request.signal)
       if (pending !== request) return
       unmount()
       app = createApp(RequirementWorkbench, {
-        scope: { ...target, source: 'live', name },
+        scope: { ...target, source: 'live', ...product },
         onSignOut: exit,
         onScopeDenied(status: number, message: string) {
           clear()
@@ -106,7 +124,8 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
         if (error instanceof ApiError && error.code === 'product_not_found') {
           showNotice(error.message, false, { label: '退出登录', run: exit })
         } else {
-          showNotice('暂无法核对当前产品，请刷新后重试。')
+          showNotice(error instanceof ApiError && error.code === 'actor_unverified'
+            ? error.message : '暂无法核对当前产品，请刷新后重试。')
         }
       }
     }
@@ -115,30 +134,40 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
   function open() {
     if (app) return
     void run(async request => {
-      showNotice('正在核对当前产品', true)
-      await openProduct(request)
+      if (needsExitConfirmation()) {
+        showNotice('正在核对退出状态', true)
+        await confirmExit(request)
+      } else {
+        showNotice('正在核对当前产品', true)
+        await openProduct(request)
+      }
     })
   }
 
   function exit() {
     void run(async request => {
+      rememberExit(true)
       unmount()
       showNotice('正在退出登录', true)
       try {
         await signOut(request.signal)
       } catch { /* Confirm separately even if the response was lost. */ }
-      if (pending !== request) return
-      try {
-        await getProductName(target.productId, request.signal)
-      } catch (error) {
-        if (pending !== request) return
-        if (error instanceof ApiError && error.status === 401) {
-          showLogin('已退出登录。')
-          return
-        }
-      }
-      if (pending === request) showNotice('暂无法确认退出，请重试。', false, { label: '重试退出', run: exit })
+      if (pending === request) await confirmExit(request)
     })
+  }
+
+  async function confirmExit(request: AbortController) {
+    try {
+      await getVisibleProduct(target.productId, request.signal)
+    } catch (error) {
+      if (pending !== request) return
+      if (error instanceof ApiError && error.status === 401) {
+        rememberExit(false)
+        showLogin('已退出登录。')
+        return
+      }
+    }
+    if (pending === request) showNotice('暂无法确认退出，请重试。', false, { label: '重试退出', run: exit })
   }
 
   window.addEventListener('pagehide', clear)
