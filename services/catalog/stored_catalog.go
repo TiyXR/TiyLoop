@@ -23,9 +23,10 @@ type catalogStore interface {
 
 // StoredCatalog connects the existing native authorization to Catalog-owned facts.
 type StoredCatalog struct {
-	store         catalogStore
-	upstream      *LoopForge
-	readinessFile string
+	store             catalogStore
+	upstream          *LoopForge
+	readinessFile     string
+	capacityProductID string
 }
 
 func NewStoredCatalog(store *Store, upstream *LoopForge) *StoredCatalog {

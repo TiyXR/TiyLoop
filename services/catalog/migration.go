@@ -30,6 +30,30 @@ func (s *Store) Migrate(ctx context.Context) error {
 			CONSTRAINT catalog_default_own_binding FOREIGN KEY (user_id, runner_id)
 				REFERENCES catalog_development_bindings (user_id, runner_id)
 		) ENGINE=InnoDB`,
+		`CREATE TABLE IF NOT EXISTS catalog_capacity_volumes (
+			runner_id VARBINARY(128) NOT NULL,
+			volume_id VARBINARY(128) NOT NULL,
+			active_operation_id VARBINARY(128) NOT NULL,
+			measured_at BIGINT NOT NULL,
+			used_bytes BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY (runner_id, volume_id)
+		) ENGINE=InnoDB`,
+		`CREATE TABLE IF NOT EXISTS catalog_capacity_reservations (
+			operation_id VARBINARY(128) NOT NULL PRIMARY KEY,
+			product_id VARBINARY(128) NOT NULL,
+			project_id VARBINARY(128) NOT NULL,
+			user_id BIGINT NOT NULL,
+			runner_id VARBINARY(128) NOT NULL,
+			volume_id VARBINARY(128) NOT NULL,
+			template_id VARBINARY(128) NOT NULL,
+			binding_revision VARBINARY(128) NOT NULL,
+			directory BLOB NOT NULL,
+			account_ref BLOB NOT NULL,
+			budget_bytes BIGINT UNSIGNED NOT NULL,
+			state VARBINARY(16) NOT NULL,
+			outcome VARBINARY(16) NOT NULL,
+			reserved_at BIGINT NOT NULL
+		) ENGINE=InnoDB`,
 	} {
 		if err := db.Exec(statement).Error; err != nil {
 			return err

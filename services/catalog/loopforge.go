@@ -91,7 +91,7 @@ func (r nativeRunner) machine(readiness *readinessRecord) machine {
 		checks.online = checkUnavailable
 	}
 
-	if r.OS == "windows" && readiness.matchesRunner(r, time.Now()) {
+	if r.OS == "windows" && readiness.matchesBinding(r.OwnerID, r.ID, time.Now()) {
 		checks.desktop = r.runtimeCheck("windows-desktop", "", "")
 		checks.account = r.runtimeCheck("codex", "local", "non_interactive")
 		if r.runtimeCheck("terminal", "", "windows-direct-v1") == checkReady {

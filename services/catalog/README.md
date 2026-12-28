@@ -55,7 +55,7 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 ## Catalog 自有库装配
 
-在独立 Catalog MySQL 8.4 库注入 `NewStore(db)`，由迁移角色显式调用 `Migrate(ctx)`。迁移逐条创建三张 InnoDB 表，服务启动不跑迁移。运行角色使用既有表，仅需相关读写权限。若迁移中断，先核已有表结构再重试。导入是受信宿主操作，公开入口不提供写路由。
+在独立 Catalog MySQL 8.4 库注入 `NewStore(db)`，由迁移角色显式调用 `Migrate(ctx)`。迁移逐条创建 Catalog 关联表与单卷预约表，服务启动不跑迁移。运行角色使用既有表，仅需相关读写权限。若迁移中断，先核已有表结构再重试。导入是受信宿主操作，公开入口不提供写路由。
 
 - `NewStoredCatalog(store, upstream).BrowserHandler()` 挂同源业务入口，提供可见产品列表和原有研发上下文。产品列表调用默认原生可见项目数组。成功响应包含 `products` 和同一请求已核用户的 `actorId`，包括空产品列表。`actorId` 是正十进制字符串，供工作台划分本地回查状态。响应缺失、包含限制摘要、有续页信号或读取失败时拒绝返回部分结果。
 - `DevelopmentHandler(resolve)` 和 `ReadScopeHandler(resolve)` 分别挂到 Task 的受信调用路径。沿用已有委托与响应，后者只查产品关联和当前研发项目读权。

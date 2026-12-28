@@ -25,12 +25,13 @@ import (
 )
 
 type config struct {
-	address       string
-	database      *driver.Config
-	upstream      *catalog.LoopForge
-	taskTLS       *tls.Config
-	enrollment    *catalog.EnrollmentApproval
-	readinessFile string
+	address           string
+	database          *driver.Config
+	upstream          *catalog.LoopForge
+	taskTLS           *tls.Config
+	enrollment        *catalog.EnrollmentApproval
+	readinessFile     string
+	capacityProductID string
 }
 
 func configure(getenv func(string) string) (config, error) {
@@ -70,9 +71,13 @@ func configure(getenv func(string) string) (config, error) {
 	if err != nil {
 		return config{}, errors.New("catalog: supply a trusted internal LoopForge origin")
 	}
+	capacityProductID := getenv("TIYLOOP_CATALOG_TASK_CAPACITY_PRODUCT_ID")
+	if capacityProductID != "" && taskTLS == nil {
+		return config{}, errors.New("catalog: capacity requires the task-internal host mode")
+	}
 	return config{
 		address: address, database: database, upstream: upstream, taskTLS: taskTLS, enrollment: enrollment,
-		readinessFile: getenv("TIYLOOP_CATALOG_READINESS_FILE"),
+		readinessFile: getenv("TIYLOOP_CATALOG_READINESS_FILE"), capacityProductID: capacityProductID,
 	}, nil
 }
 
@@ -111,6 +116,13 @@ func hostHandler(pool *sql.DB, settings config) (http.Handler, error) {
 		stored = stored.WithReadinessFile(settings.readinessFile)
 	}
 	if settings.taskTLS != nil {
+		if settings.capacityProductID != "" {
+			withCapacity, err := stored.WithTaskCapacity(settings.capacityProductID)
+			if err != nil {
+				return nil, err
+			}
+			stored = withCapacity
+		}
 		return stored.TaskReadHandler(), nil
 	}
 	return stored.BrowserHandler(), nil
