@@ -10,7 +10,8 @@ const emit = defineEmits<{ select: [line: Line]; created: [line: Line] }>()
 const open = ref(false)
 const code = ref('')
 const base = ref<Version>()
-const error = computed(() => checkLine(props.product, code.value.trim()))
+// The closing dialog stays mounted briefly after its line joins the list.
+const error = computed(() => open.value ? checkLine(props.product, code.value.trim()) : '')
 const options = computed(() => [...props.product.lines]
   .sort((a, b) => compareNumbers(b.code, a.code))
   .map(line => {
@@ -33,7 +34,7 @@ function start() {
 }
 
 function submit() {
-  if (!base.value || error.value) return
+  if (!open.value || !base.value || error.value) return
   const line = createLine(props.product, code.value.trim(), base.value)
   if (!line) return
   open.value = false

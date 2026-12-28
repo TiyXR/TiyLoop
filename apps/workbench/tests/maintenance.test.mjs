@@ -38,7 +38,13 @@ test('创建前检查三段和重复，允许取消。新线从指定版本起�
   await base.selectOption('2.6.1.0')
   await code.fill('2.7.0')
   await page.getByText('首发版本 2.7.0.0').waitFor()
-  await button('创建并切换').click()
+  // Check the first render after submission, before the dialog unmounts.
+  const closingError = await button('创建并切换').evaluate(async submit => {
+    submit.click()
+    await Promise.resolve()
+    return !!submit.form.querySelector('[role="alert"], [aria-invalid="true"]')
+  })
+  assert.equal(closingError, false)
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(await line.inputValue(), '2.7.0')
   assert.equal(await page.locator('.task-row').count(), 0)
