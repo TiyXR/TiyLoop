@@ -2,6 +2,7 @@
 @import './tasks.css';
 @import './details.css';
 @import './versions.css';
+@import './lines.css';
 
 :root {
   color-scheme: light;

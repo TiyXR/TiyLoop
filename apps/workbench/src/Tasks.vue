@@ -14,7 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ detail: [task: Task]; action: [task: Task]; clear: [] }>()
 const tab = ref('all')
 const groups = computed(() => props.features ? [
-  { key: 'all', name: '全部需求', items: props.tasks },
+  { key: 'all', name: '本线需求', items: props.tasks },
   { key: 'run', name: '进行中', items: props.tasks.filter(t => t.state === 'working' || publishing(t)) },
   { key: 'ready', name: '待发布', items: props.tasks.filter(ready) },
   { key: 'released', name: '已发布', items: props.tasks.filter(releasedIn) },
@@ -28,8 +28,8 @@ const items = computed(() => groups.value.find(g => g.key === tab.value)!.items)
 const icons = { needsMachine: CircleAlert, failed: CircleX, working: CircleDashed, done: CircleCheck }
 const rowScope = (task: Task) => {
   if (props.project || props.features) return ''
-  if (!props.platform) return task.project?.name ?? '产品需求'
-  return [task.product.name, task.project?.name].filter(Boolean).join(' · ')
+  const target = task.project?.name ?? '维护线 ' + task.line?.code
+  return props.platform ? task.product.name + ' · ' + target : target
 }
 
 function reset() {

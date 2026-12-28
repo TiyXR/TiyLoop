@@ -1,4 +1,5 @@
-import { ready, type Product, type Task, type Version } from './demo'
+import { ready, type Line, type Product, type Project, type Task, type Version } from './demo'
+import { compareNumbers, currentRelease, lineFor } from './maintenance'
 
 export function edition(version: Version) {
   const patch = version.split('.')[3]
@@ -6,42 +7,49 @@ export function edition(version: Version) {
 }
 
 // Preview only. Real numbers are assigned by Release for one product and line.
-export function nextVersion(product: Product): Version {
-  const line = product.releaseLine
-  let next = 0
-  for (const { version } of product.releases) {
-    if (version.startsWith(line + '.')) {
-      next = Math.max(next, Number(version.split('.')[3]) + 1)
-    }
-  }
-  return `${line}.${next}`
+export function nextVersion(product: Product, line: Line): Version {
+  const last = currentRelease(product, line)
+  const next = last ? Number(last.version.split('.')[3]) + 1 : 0
+  return `${line.code}.${next}`
 }
 
-export function previewRelease(product: Product, tasks: Task[], selected: number[]) {
-  if (product.publishing || product.updating || !selected.length) return false
+export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[]) {
+  if (!product.lines.includes(line) || line.publishing || !selected.length) return false
   const changes = tasks
-    .filter(t => t.product === product && ready(t) && selected.includes(t.id))
+    .filter(t => t.product === product && t.line === line && ready(t) && selected.includes(t.id))
     .map(t => ({ taskId: t.id, title: t.text }))
   if (changes.length !== selected.length) return false
 
   // Freeze the chosen items. A different feature finishing cannot enter this release.
-  const snapshot = { version: nextVersion(product), changes }
-  product.publishing = snapshot
+  const snapshot = { version: nextVersion(product, line), changes }
+  line.publishing = snapshot
   window.setTimeout(() => {
-    product.releases.unshift(snapshot)
-    product.publishing = undefined
+    product.releases.push(snapshot)
+    product.releases.sort((a, b) => compareNumbers(b.version, a.version))
+    line.publishing = undefined
   }, 1500)
   return true
 }
 
-export function previewUpdate(product: Product, selected: string[]) {
-  if (product.publishing || product.updating || !selected.length) return
-  const version = product.releases[0].version
-  const sites = product.projects.filter(p =>
-    selected.includes(p.name) && p.installations[0] !== version)
+export function updateBlock(site: Project, version: Version) {
+  const installed = site.installations[0]
+  if (installed === version) return '已是此版本'
+  if (compareNumbers(installed, version) > 0) return '版本更高'
+  if (!version.endsWith('.0') && !installed.startsWith(version.slice(0, version.lastIndexOf('.') + 1))) {
+    return '其他维护线'
+  }
+  return ''
+}
+
+export function previewUpdate(product: Product, version: Version, selected: string[]) {
+  const line = lineFor(product, version)
+  if (!line || line.publishing || product.updating || !selected.length) return
+  if (!product.releases.some(r => r.version === version)) return
+  if (!version.endsWith('.0') && currentRelease(product, line)?.version !== version) return
+  const sites = product.projects.filter(p => selected.includes(p.name) && !updateBlock(p, version))
   if (sites.length !== selected.length) return
 
-  product.updating = sites.map(p => p.name)
+  product.updating = { version, sites: sites.map(p => p.name) }
   window.setTimeout(() => {
     for (const project of sites) project.installations.unshift(version)
     product.updating = undefined

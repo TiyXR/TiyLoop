@@ -101,8 +101,8 @@ svg.row-arrow { color: var(--dim); width: 15px; height: 15px; }
 .search-note .icon-btn { margin-left: auto; }
 .notice { margin-bottom: 16px; color: var(--good); overflow-wrap: anywhere; }
 .business-list li { border-bottom: 1px solid var(--hair); }
-.business-list button, .business-list summary { display: flex; align-items: center; text-align: left; width: 100%; padding: 18px 6px; gap: 12px; }
-.business-list button:hover, .business-list summary:hover { background: var(--hover); }
+.business-list li > button, .business-list summary { display: flex; align-items: center; text-align: left; width: 100%; padding: 18px 6px; gap: 12px; }
+.business-list li > button:hover, .business-list summary:hover { background: var(--hover); }
 .business-list svg { color: var(--muted); }
 .business-list span { margin-left: auto; color: var(--muted); font-size: 13px; }
 .business-list .available { color: var(--good); }

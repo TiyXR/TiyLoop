@@ -18,7 +18,7 @@
 .release-summary svg { color: var(--highlight); width: 20px; height: 20px; }
 .release-summary .lucide-circle-check { color: var(--good); }
 .release-summary small { font-size: 13px; color: var(--muted); font-weight: 500; }
-.release-panel .text-link, .history-heading .text-link {
+.release-panel .text-link, .line-bar .text-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -46,6 +46,13 @@
 .release-footer span, .site-option span { font-size: 13px; color: var(--muted); }
 .history-heading { margin: 32px 0 6px; min-height: 38px; }
 .history-heading h2 { font-size: 17px; font-weight: 620; }
+.version-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 18px; }
+.version-actions { display: flex; align-items: center; gap: 10px; height: 59px; }
+.version-actions button { font-size: 13px; padding: 6px 10px; }
+.version-actions button:only-child:not(.soft-btn) { margin-left: auto; }
+.version-actions .soft-btn { color: var(--body); }
+.version-actions .text-link:hover, .line-bar .text-link:hover { text-decoration: underline; }
+.patch-note { font-size: 13px; color: var(--muted); margin-top: 10px; }
 .update-status { color: var(--good); margin: 10px 0; font-size: 13px; }
 .versions small { color: var(--highlight); background: var(--pale); font-size: 12px; padding: 2px 7px; border-radius: 6px; }
 .version-notes {
@@ -61,15 +68,18 @@
 .version-notes li { border: none; line-height: 1.85; }
 .version-notes ul + strong { margin-top: 12px; }
 .site-option { padding: 12px; border: 1px solid var(--line); margin-top: 9px; }
-.site-option span { margin-left: auto; }
+.site-option span { margin-left: auto; text-align: right; }
+.site-option small { display: block; }
 .site-option:has(input:checked) { border-color: var(--highlight); color: var(--highlight); background: var(--pale); }
 .site-option:has(input:disabled) { color: var(--muted); background: var(--hover); cursor: default; }
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   .heading nav { gap: 13px; }
   .release-panel { padding: 16px; }
   .release-footer { flex-direction: column; align-items: stretch; }
   .history-heading { margin-top: 22px; }
-  .history-heading .primary { padding-inline: 11px; }
+  .version-row { display: block; }
+  .version-actions { padding-bottom: 10px; justify-content: flex-end; height: auto; }
+  .versions .version-row:has(.version-actions) summary { padding-bottom: 9px; }
   .versions summary { padding-inline: 2px; gap: 7px; }
   .versions small { padding: 2px 5px; }
   .versions summary span { font-size: 12px; }

@@ -3,7 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { ArrowUp, Check, ListChecks, Paperclip, Plus, X } from '@lucide/vue'
 import { emptyDraft, type Draft } from './demo'
 
-const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft> }>()
+const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft>; base?: string }>()
 const emit = defineEmits<{ submit: [value: Draft] }>()
 const draft = ref(props.drafts.get(props.draftId) ?? emptyDraft())
 const picker = ref<HTMLInputElement>()
@@ -16,7 +16,7 @@ onUnmounted(() => window.clearTimeout(reset))
 const invalid = ref(false)
 const hint = computed(() => props.project
   ? '描述遇到的问题，例如「更新后无法打印出库单」'
-  : '想增加什么功能？例如「报表支持按月份导出」')
+  : props.base ? '想在 ' + props.base + ' 上修复或改进什么？' : '想增加什么功能？例如「报表支持按月份导出」')
 
 watch(draft, value => {
   if (value.text.trim()) invalid.value = false

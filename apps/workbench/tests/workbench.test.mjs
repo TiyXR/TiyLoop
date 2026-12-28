@@ -1,33 +1,6 @@
-import { after, before, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
-
-const preview = new URL('../../../artifacts/design/workbench/index.html', import.meta.url).href
-let browser
-before(async () => {
-  browser = await chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
-})
-after(async () => browser?.close())
-
-async function open(t, width = 1366) {
-  const page = await browser.newPage({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
-  const errors = []
-  page.setDefaultTimeout(4000)
-  page.on('pageerror', error => errors.push(error.message))
-  await page.route(/^https?:/, route => {
-    errors.push('Unexpected network access')
-    return route.abort()
-  })
-  t.after(async () => {
-    await page.close()
-    assert.deepEqual(errors, [])
-  })
-  await page.goto(preview)
-  const button = name => page.getByRole('button', { name, exact: true })
-  const box = name => page.getByRole('textbox', { name, exact: true })
-  const row = name => page.getByRole('listitem').filter({ has: button('查看详情，' + name) })
-  return { page, button, box, row }
-}
+import { open } from './preview.mjs'
 
 test('单击提交，列表只出现一次，处理经过须主动打开', async t => {
   const { page, button, box, row } = await open(t)
@@ -149,7 +122,7 @@ test('从产品提出需求、筛选、查看交付项目和部署结果', async
   await page.getByText('正在分析').waitFor()
   await button('版本管理').click()
   await page.getByText('暂无待发布的功能').waitFor()
-  assert.equal(await button('更新项目').count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^更新项目到/ }).count(), 0)
   await page.getByText('1 个项目使用中').click()
   await page.locator('main details[open]').getByText('运营中心').waitFor()
   await button('交付项目').click()
@@ -182,12 +155,12 @@ test('从项目提出产品需求，只发布选中功能，现场更新另行�
   await release.getByText('暂无项目使用').click()
   assert.deepEqual(await release.locator('li').allTextContents(), [title])
   await page.getByText('2 个项目使用中').waitFor()
-  await button('更新项目').click()
+  await button('更新项目到 2.6.2.0').click()
   assert.equal(await button('开始更新').isDisabled(), true)
   await checkbox('宁波配送仓').check()
   await button('取消').click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
-  await button('更新项目').click()
+  await button('更新项目到 2.6.2.0').click()
   assert.equal(await checkbox('宁波配送仓').isChecked(), false)
   await checkbox('杭州中心仓').check()
   await button('更新 1 个项目').click()
@@ -222,7 +195,7 @@ test('窄屏直接选多项发布，切换产品不串版本，最新项目无�
   assert.equal(await button('发布 2.6.2.0').isDisabled(), true)
   await options.first().check()
   await options.last().check()
-  await button('更新项目').click()
+  await button('更新项目到 2.6.1.1').click()
   assert.equal(await page.getByRole('checkbox', { name: '杭州中心仓' }).isDisabled(), true)
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })

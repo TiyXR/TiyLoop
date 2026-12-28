@@ -15,7 +15,8 @@ defineEmits<{ close: []; action: [task: Task] }>()
       <button class="icon-btn" aria-label="关闭详情" @click="$emit('close')"><X /></button>
     </template>
     <article v-if="task">
-      <p class="detail-path">{{ [task.product.name, task.project?.name].filter(Boolean).join(' / ') }}</p>
+      <p class="detail-path">{{ task.product.name }} / {{ task.project?.name ?? '维护线 ' + task.line?.code }}</p>
+      <p v-if="task.startVersion" class="detail-path">开发起点 {{ task.startVersion }}</p>
       <h2>{{ task.text }}</h2>
       <div :class="['result', task.state]" aria-live="polite">
         <strong>{{ label(task) }}</strong>

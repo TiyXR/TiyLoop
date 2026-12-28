@@ -1,6 +1,7 @@
 import { reactive, ref } from 'vue'
+import { currentRelease } from './maintenance'
 
-type MaintenanceLine = `${number}.${number}.${number}`
+export type MaintenanceLine = `${number}.${number}.${number}`
 export type Version = `${MaintenanceLine}.${number}`
 
 export interface Project {
@@ -14,19 +15,25 @@ export interface Release {
   changes: { title: string; taskId?: number }[]
 }
 
+export interface Line {
+  code: MaintenanceLine
+  base?: Version
+  publishing?: Release
+}
+
 export interface Product {
   name: string
   color: 'violet' | 'teal' | 'coral'
   projects: Project[]
-  releaseLine: MaintenanceLine
+  lines: Line[]
   releases: Release[]
-  publishing?: Release
-  updating?: string[]
+  updating?: { version: Version; sites: string[] }
 }
 
 export const products = reactive<Product[]>([
   {
-    name: '云仓管理', color: 'violet', releaseLine: '2.6.2',
+    name: '云仓管理', color: 'violet',
+    lines: [{ code: '2.6.2', base: '2.6.1.1' }, { code: '2.6.1', base: '2.5.8.0' }, { code: '2.5.8' }],
     projects: [
       { name: '杭州中心仓', machines: ['一号工作台', '二号工作台'], installations: ['2.6.1.1', '2.6.1.0'] },
       { name: '宁波配送仓', machines: ['出库工作台'], installations: ['2.6.1.0', '2.5.8.0'] },
@@ -39,7 +46,8 @@ export const products = reactive<Product[]>([
     ],
   },
   {
-    name: '门店助手', color: 'teal', releaseLine: '1.8.3',
+    name: '门店助手', color: 'teal',
+    lines: [{ code: '1.8.3', base: '1.8.2.0' }, { code: '1.8.2' }],
     projects: [
       { name: '湖滨店', machines: ['前台收银机'], installations: ['1.8.3.1', '1.8.3.0'] },
       { name: '万象城店', machines: ['一号收银机', '二号收银机'], installations: ['1.8.3.0', '1.8.2.0'] },
@@ -51,7 +59,8 @@ export const products = reactive<Product[]>([
     ],
   },
   {
-    name: '协同办公', color: 'coral', releaseLine: '3.1.4',
+    name: '协同办公', color: 'coral',
+    lines: [{ code: '3.1.4' }],
     projects: [
       { name: '运营中心', machines: ['前台电脑'], installations: ['3.1.4.9', '3.1.4.8'] },
     ],
@@ -70,6 +79,8 @@ export interface Task extends Draft {
   id: number
   product: Product
   project: Project | null
+  line?: Line
+  startVersion?: Version
   state: State
   time: string
   machine?: string
@@ -90,11 +101,11 @@ export function releasedIn(task: Task) {
 }
 
 export function publishing(task: Task) {
-  return task.product.publishing?.changes.some(c => c.taskId === task.id)
+  return task.line?.publishing?.changes.some(c => c.taskId === task.id)
 }
 
 export function ready(task: Task) {
-  return !task.project && task.state === 'done' && !releasedIn(task) && !publishing(task)
+  return !!task.line && !task.project && task.state === 'done' && !releasedIn(task) && !publishing(task)
 }
 
 export function label(task: Task) {
@@ -113,8 +124,8 @@ export function emptyDraft(): Draft {
   return { text: '', conditions: [], attachments: [] }
 }
 
-export function draftKey(product: Product, project: Project | null) {
-  return JSON.stringify([product.name, project?.name])
+export function draftKey(product: Product, project: Project | null, line?: Line) {
+  return JSON.stringify(project ? [product.name, project.name] : [product.name, null, line?.code])
 }
 
 function samples(): Task[] {
@@ -136,15 +147,15 @@ function samples(): Task[] {
       progress: ['已修复重复计数', '已复测连续扫码'], result: '连续扫描同一条码，库存只增加一次。' },
     { ...base, id: 7, text: '拣货单上的库位顺序不正确', project: ningbo, time: '09:12',
       state: 'failed', machine: '出库工作台', progress: ['已更新排序规则'], result: '现场复测时，跨区域的库位仍然排在一起。' },
-    { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, state: 'working', time: '昨天',
+    { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'working', time: '昨天',
       progress: ['已确认分组方式', '正在开发'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
       state: 'done', progress: ['已调整小票宽度', '已复测打印'], result: '小票已能完整显示门店名称。' },
-    { ...base, id: 10, text: '库存不足时提醒采购', project: null, state: 'done', time: '昨天',
+    { ...base, id: 10, text: '库存不足时提醒采购', project: null, line: warehouse.lines[0], state: 'done', time: '昨天',
       progress: ['已完成开发', '评审通过', '测试通过'], result: '库存低于预警值时会通知采购人员。' },
-    { ...base, id: 11, text: '入库单支持按供应商筛选', project: null, state: 'done', time: '昨天',
+    { ...base, id: 11, text: '入库单支持按供应商筛选', project: null, line: warehouse.lines[0], state: 'done', time: '昨天',
       progress: ['已完成开发', '评审通过', '测试通过'], result: '已验证按供应商筛选和清空筛选。' },
-    { ...base, id: 12, text: '库存明细显示批次号', project: null, state: 'done', time: '周一',
+    { ...base, id: 12, text: '库存明细显示批次号', project: null, line: warehouse.lines[1], state: 'done', time: '周一',
       progress: ['已完成开发', '评审通过', '测试通过'], result: '批次号已在库存明细中显示。' },
   ]
 }
@@ -171,10 +182,11 @@ export function usePreview() {
     }, 7000)
   }
 
-  function submit(product: Product, project: Project | null, draft: Draft) {
-    if (!draft.text.trim()) return
+  function submit(product: Product, project: Project | null, draft: Draft, line?: Line) {
+    if (!draft.text.trim() || (!project && (!line || !product.lines.includes(line)))) return
     const task: Task = {
-      id: nextId++, product, project, state: 'working', time: '刚刚',
+      id: nextId++, product, project, line: project ? undefined : line, state: 'working', time: '刚刚',
+      startVersion: !project && line ? currentRelease(product, line)?.version ?? line.base : undefined,
       text: draft.text.trim(), conditions: draft.conditions.map(c => c.trim()).filter(Boolean),
       attachments: [...draft.attachments], progress: [project ? '正在调查' : '正在分析'],
     }

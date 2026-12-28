@@ -7,13 +7,18 @@ import Composer from './Composer.vue'
 import Tasks from './Tasks.vue'
 import TaskDetail from './TaskDetail.vue'
 import BusinessList from './BusinessList.vue'
+import LinePicker from './LinePicker.vue'
 import Versions from './Versions.vue'
-import { draftKey, needsAction, products, ready, subject, usePreview, type Draft, type Page, type Product, type Project, type Task } from './demo'
+import { draftKey, needsAction, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
+import { currentRelease } from './maintenance'
 
 const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
 const project = shallowRef<Project | null>(products[0].projects[0])
 const page = ref<Page>('tasks')
+const selectedLines = ref<Record<string, Line>>({})
+const line = computed(() => product.value && (selectedLines.value[product.value.name] ?? product.value.lines[0]))
+const scopeKey = computed(() => product.value ? draftKey(product.value, project.value, line.value ?? undefined) : '')
 const releasePicks = ref<Record<string, number[]>>({})
 const query = ref('')
 const searchBox = ref<HTMLInputElement>()
@@ -69,10 +74,10 @@ const title = computed(() => ({
 const inboxCount = computed(() => tasks.value.filter(needsAction).length)
 const visible = computed(() => tasks.value.filter(t => {
   if (page.value === 'inbox' && !needsAction(t)) return false
-  if (page.value === 'features' && t.project) return false
+  if ((page.value === 'features' || page.value === 'releases') && t.line !== line.value) return false
   if (product.value && t.product.name !== product.value.name) return false
   if (project.value && t.project?.name !== project.value.name) return false
-  const keywords = [t.text, t.product.name, t.project?.name].join(' ').toLowerCase()
+  const keywords = [t.text, t.product.name, t.project?.name, t.line?.code].join(' ').toLowerCase()
   return keywords.includes(query.value.trim().toLowerCase())
 }))
 
@@ -99,6 +104,29 @@ function select(group: Product, site?: Project) {
     try { localStorage.setItem('tiyloop.lastProject', draftKey(group, site)) } catch { /* Storage is optional. */ }
   }
   visit(site ? 'tasks' : 'features')
+}
+
+function selectLine(target: Line) {
+  const group = product.value
+  if (!group || !group.lines.includes(target)) return
+  // Explicitly changing the composer target keeps unsent text with the form.
+  if (page.value === 'features' && line.value !== target) {
+    const key = draftKey(group, null, target)
+    const draft = drafts.get(scopeKey.value)
+    const other = drafts.get(key)
+    if (draft && !other?.text && !other?.attachments.length && !other?.conditions.length) {
+      drafts.set(key, draft)
+      drafts.delete(scopeKey.value)
+    }
+  }
+  selectedLines.value[group.name] = target
+  list.value?.reset()
+  content.value?.scrollTo(0, 0)
+}
+
+function develop(target: Line) {
+  selectLine(target)
+  visit('features')
 }
 
 async function search() {
@@ -129,17 +157,18 @@ onUnmounted(() => {
 
 function create(draft: Draft) {
   if (!product.value) return
-  submit(product.value, project.value, draft)
+  submit(product.value, project.value, draft, line.value ?? undefined)
   list.value?.reset()
   notice.value = null
 }
 
 function action(task: Task) {
   detail.value = null
-  if (ready(task)) {
+  if (ready(task) && task.line) {
     product.value = task.product
     visit('releases')
-    releasePicks.value[task.product.name] = [task.id]
+    selectLine(task.line)
+    releasePicks.value[scopeKey.value] = [task.id]
   } else if (task.state === 'needsMachine') {
     machine.value = ''
     chooseFor.value = task
@@ -215,9 +244,12 @@ function afterResume(task: Task) {
             </nav>
             <span class="sr-only" aria-live="polite">{{ title }}</span>
           </div>
+          <LinePicker v-if="product && line && (page === 'features' || page === 'releases')"
+            :key="product.name" :product="product" :line="line" @select="selectLine" @created="develop" />
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
-            <Composer v-if="product && (project || page === 'features')" :key="draftKey(product, project)" :draft-id="draftKey(product, project)"
-              :project="!!project" :drafts="drafts" @submit="create" />
+            <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
+              :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
+              @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
               <input ref="searchBox" v-model="query" placeholder="搜索任务、产品或项目" aria-label="搜索全部任务"
@@ -231,8 +263,8 @@ function afterResume(task: Task) {
             <Tasks ref="list" :tasks="visible" :inbox="page === 'inbox'" :platform="!product" :project="!!project"
               :features="page === 'features'" :query="query" @action="action" @detail="detail = $event" @clear="visit('tasks')" />
           </template>
-          <Versions v-else-if="page === 'releases' && product" :key="product.name" :product="product"
-            v-model="releasePicks[product.name]" :tasks="visible" @develop="visit('features')" />
+          <Versions v-else-if="page === 'releases' && product && line" :key="scopeKey" :product="product"
+            v-model="releasePicks[scopeKey]" :line="line" :tasks="visible" @develop="develop" />
           <BusinessList v-else :key="page + (project?.name ?? '')" :page="page" :product="product" :project="project" @select="select"/>
         </div>
       </main>
