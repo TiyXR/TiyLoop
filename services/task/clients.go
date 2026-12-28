@@ -106,7 +106,12 @@ type catalogContext struct {
 	Repository         struct{ ID string }
 	CanDevelop         bool
 	DefaultMachineID   *string
-	Machines           []struct{ ID, State, Reason string }
+	Machines           []catalogMachine
+}
+
+type catalogMachine struct {
+	ID, State, Reason string
+	Capacity          json.RawMessage
 }
 
 func (c *Client) catalog(ctx context.Context, who Identity, product string) (catalogContext, error) {
