@@ -112,6 +112,19 @@ func (c *Client) catalog(ctx context.Context, who Identity, product string) (cat
 	return scope, err
 }
 
+func (c *Client) catalogReadProject(ctx context.Context, who Identity, product string) (string, error) {
+	var scope struct {
+		ProductID            string
+		DevelopmentProjectID string
+	}
+	err := c.request(ctx, who.Catalog, http.MethodGet,
+		"/internal/catalog/v1/products/"+product+"/read-scope", nil, &scope, http.StatusOK)
+	if err == nil && (scope.ProductID != product || !segment(scope.DevelopmentProjectID)) {
+		err = errors.New("invalid product read scope")
+	}
+	return scope.DevelopmentProjectID, err
+}
+
 type nativeIssue struct {
 	ID                string `json:"id"`
 	ProjectID         string `json:"projectId"`

@@ -66,39 +66,84 @@ const recoverBody = `{"mode":"recover"}`
 const continueBody = `{"mode":"recover","continueIfUnsent":true}`
 
 type fixture struct {
-	api                             http.Handler
-	settings                        Settings
-	store                           *testStore
-	now                             func() time.Time
-	issue                           nativeIssue
-	lost, runStatus                 string
-	source                          string
-	machineState, machineReason     string
-	revision                        int
-	runCount                        int
-	onlyRerun                       bool
-	artifactExit                    int
-	staleArtifact                   bool
-	approved                        bool
-	clock                           atomic.Int64
-	mu                              sync.Mutex
-	creates, dispatches, preflights atomic.Int32
-	nativeTaskReads                 atomic.Int32
-	aliceReadOnly, bobCanDevelop    atomic.Bool
+	api                                http.Handler
+	settings                           Settings
+	store                              *testStore
+	now                                func() time.Time
+	issue                              nativeIssue
+	lost, runStatus                    string
+	source                             string
+	machineState, machineReason        string
+	revision                           int
+	runCount                           int
+	onlyRerun                          bool
+	artifactExit                       int
+	staleArtifact                      bool
+	approved                           bool
+	clock                              atomic.Int64
+	mu                                 sync.Mutex
+	creates, dispatches, preflights    atomic.Int32
+	nativeTaskReads                    atomic.Int32
+	aliceReadOnly, bobCanDevelop       atomic.Bool
+	contextReads, readScopeReads       atomic.Int32
+	nativeReads                        atomic.Int32
+	contextCode, readScopeCode         int
+	readScopeProduct, readScopeProject string
+	nativeReadCode                     int
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{runStatus: "running", source: "live", machineState: "selectable", runCount: 1, approved: true, revision: 1,
-		store: &testStore{rows: map[string]record{}},
+		store:            &testStore{rows: map[string]record{}},
+		readScopeProduct: "product-a", readScopeProject: "native-project",
 	}
 	f.now = func() time.Time { return time.Unix(f.clock.Load(), 0).UTC() }
 	catalog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != "/api/catalog/v1/products/product-a/development-context" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Method != "GET" {
 			t.Errorf("unexpected catalog request: %s %s", r.Method, r.URL.Path)
 		}
 		actor := r.Header.Get("Authorization")
 		if actor != "authorized-alice" && actor != "authorized-bob" {
+			w.WriteHeader(404)
+			return
+		}
+		switch r.URL.Path {
+		case "/internal/catalog/v1/products/product-a/read-scope":
+			f.readScopeReads.Add(1)
+			switch f.readScopeCode {
+			case 401:
+				w.WriteHeader(401)
+				fmt.Fprint(w, `{"code":"authentication_required"}`)
+			case 404:
+				w.WriteHeader(404)
+				fmt.Fprint(w, `{"code":"product_not_found"}`)
+			case 409:
+				w.WriteHeader(409)
+				fmt.Fprint(w, `{"code":"development_binding_invalid"}`)
+			case 503:
+				w.WriteHeader(503)
+				fmt.Fprint(w, `{"code":"catalog_unavailable"}`)
+			default:
+				fmt.Fprintf(w, `{"productId":%q,"developmentProjectId":%q}`, f.readScopeProduct, f.readScopeProject)
+			}
+			return
+		case "/api/catalog/v1/products/product-a/development-context":
+			f.contextReads.Add(1)
+			switch f.contextCode {
+			case 409:
+				w.WriteHeader(409)
+				fmt.Fprint(w, `{"code":"repository_unconfigured"}`)
+				return
+			case 503:
+				w.WriteHeader(503)
+				fmt.Fprint(w, `{"code":"catalog_unavailable"}`)
+				return
+			}
+		default:
+			t.Errorf("unexpected catalog request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(404)
 			return
 		}
@@ -114,6 +159,13 @@ func newFixture(t *testing.T) *fixture {
 			t.Error("incorrect native delegation")
 			w.WriteHeader(401)
 			return
+		}
+		if r.Method == http.MethodGet {
+			f.nativeReads.Add(1)
+			if f.nativeReadCode != 0 {
+				w.WriteHeader(f.nativeReadCode)
+				return
+			}
 		}
 		switch {
 		case r.Method == "POST" && r.URL.Path == "/api/issues":

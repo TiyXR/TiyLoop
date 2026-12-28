@@ -135,17 +135,26 @@ func (s service) beginWrite(ctx context.Context, row *record, phase string) bool
 	return s.save(ctx, row)
 }
 
-// Refresh only reads LoopForge. A recovered Issue alone cannot trigger dispatch.
-func (s service) refresh(ctx context.Context, who Identity, row record) record {
+// Refresh only reads the original execution. A recovered Issue alone cannot trigger dispatch.
+func (s service) refresh(ctx context.Context, who Identity, row record, readableProject string) record {
 	d := &row.Data
 	now := s.now()
-	if d.NextCheck.After(now) || who.LoopForge == nil || s.LoopForge == nil ||
+	if who.Actor != row.Actor ||
 		d.Status == "passed" || d.Status == "failed" || d.Status == "stopped" || d.Status == "blocked" {
 		return row
 	}
 	switch d.Phase {
 	case "creating_issue", "issue_saved", "dispatching", "run_linked":
 	default:
+		return row
+	}
+	// The current project only confirms the saved target; it never supplies a
+	// new one. Other product readers only receive the saved business result.
+	if d.Scope.ProjectID == "" || d.Scope.ProjectID != readableProject || who.LoopForge == nil || s.LoopForge == nil {
+		d.Blocker = "execution_unconfirmed"
+		return row
+	}
+	if d.NextCheck.After(now) {
 		return row
 	}
 	claimed := row
@@ -160,6 +169,8 @@ func (s service) refresh(ctx context.Context, who Identity, row record) record {
 		if err := s.LoopForge.request(ctx, who.LoopForge, http.MethodGet, issuePath(d.IssueID), nil, &issue, http.StatusOK); err == nil && d.acceptsIssue(issue.Issue) {
 			d.Status, d.Blocker = "blocked", "issue_confirmed_dispatch_not_started"
 			d.CheckedAt = &now
+		} else {
+			d.Blocker = "execution_unconfirmed"
 		}
 	} else if run, ok := s.readRun(ctx, who, *d); ok {
 		if run.Revision >= d.RunRevision {
@@ -168,7 +179,7 @@ func (s service) refresh(ctx context.Context, who Identity, row record) record {
 			s.recordRun(ctx, who, d, run)
 		}
 	} else {
-		d.Status, d.Blocker = "unknown", "execution_unconfirmed"
+		d.Blocker = "execution_unconfirmed"
 	}
 	if s.save(ctx, &row) {
 		return row
