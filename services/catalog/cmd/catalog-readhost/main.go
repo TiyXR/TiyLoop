@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -24,14 +25,16 @@ import (
 )
 
 type config struct {
-	address  string
-	database *driver.Config
-	upstream *catalog.LoopForge
-	taskTLS  *tls.Config
+	address    string
+	database   *driver.Config
+	upstream   *catalog.LoopForge
+	taskTLS    *tls.Config
+	enrollment *catalog.EnrollmentApproval
 }
 
 func configure(getenv func(string) string) (config, error) {
 	var taskTLS *tls.Config
+	var enrollment *catalog.EnrollmentApproval
 	defaultListen := "127.0.0.1:8082"
 	switch getenv("TIYLOOP_CATALOG_READHOST_MODE") {
 	case "", "browser":
@@ -42,8 +45,15 @@ func configure(getenv func(string) string) (config, error) {
 			return config{}, err
 		}
 		defaultListen = "127.0.0.1:8084"
+	case "enrollment":
+		approval, err := configureEnrollment(getenv)
+		if err != nil {
+			return config{}, err
+		}
+		enrollment = &approval
+		defaultListen = "127.0.0.1:8085"
 	default:
-		return config{}, errors.New("catalog: read host mode must be browser or task-internal")
+		return config{}, errors.New("catalog: host mode must be browser, task-internal, or enrollment")
 	}
 
 	address := getenv("TIYLOOP_CATALOG_READHOST_LISTEN")
@@ -59,10 +69,29 @@ func configure(getenv func(string) string) (config, error) {
 	if err != nil {
 		return config{}, errors.New("catalog: supply a trusted internal LoopForge origin")
 	}
-	return config{address: address, database: database, upstream: upstream, taskTLS: taskTLS}, nil
+	return config{address: address, database: database, upstream: upstream, taskTLS: taskTLS, enrollment: enrollment}, nil
 }
 
-func readHandler(pool *sql.DB, settings config) (http.Handler, error) {
+func configureEnrollment(getenv func(string) string) (catalog.EnrollmentApproval, error) {
+	rawUserID := getenv("TIYLOOP_CATALOG_ENROLLMENT_USER_ID")
+	userID, err := strconv.ParseInt(rawUserID, 10, 64)
+	if err != nil || userID <= 0 || strconv.FormatInt(userID, 10) != rawUserID {
+		return catalog.EnrollmentApproval{}, errors.New("catalog: supply an approved enrollment user ID as a positive decimal integer")
+	}
+	return catalog.EnrollmentApproval{
+		UserID: userID,
+		Product: catalog.ProductRegistration{
+			ID:           getenv("TIYLOOP_CATALOG_ENROLLMENT_PRODUCT_ID"),
+			Name:         getenv("TIYLOOP_CATALOG_ENROLLMENT_PRODUCT_NAME"),
+			ProjectID:    getenv("TIYLOOP_CATALOG_ENROLLMENT_PROJECT_ID"),
+			RepositoryID: getenv("TIYLOOP_CATALOG_ENROLLMENT_REPOSITORY_ID"),
+		},
+		RunnerID: getenv("TIYLOOP_CATALOG_ENROLLMENT_RUNNER_ID"),
+		Origin:   getenv("TIYLOOP_CATALOG_ENROLLMENT_ORIGIN"),
+	}, nil
+}
+
+func hostHandler(pool *sql.DB, settings config) (http.Handler, error) {
 	db, err := gorm.Open(mysql.New(mysql.Config{Conn: pool, SkipInitializeWithVersion: true}), &gorm.Config{
 		DisableAutomaticPing: true,
 		Logger:               logger.Default.LogMode(logger.Silent),
@@ -71,6 +100,9 @@ func readHandler(pool *sql.DB, settings config) (http.Handler, error) {
 		return nil, errors.New("catalog: cannot initialize the database adapter")
 	}
 	stored := catalog.NewStoredCatalog(catalog.NewStore(db), settings.upstream)
+	if settings.enrollment != nil {
+		return stored.EnrollmentHandler(*settings.enrollment)
+	}
 	if settings.taskTLS != nil {
 		return stored.TaskReadHandler(), nil
 	}
@@ -92,7 +124,7 @@ func run(ctx context.Context, settings config) error {
 		return errors.New("catalog: database is unavailable")
 	}
 
-	handler, err := readHandler(pool, settings)
+	handler, err := hostHandler(pool, settings)
 	if err != nil {
 		return err
 	}

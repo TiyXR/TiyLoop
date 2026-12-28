@@ -58,7 +58,7 @@ func TestTaskReadHostRequiresTaskClientCAAndDelegatedUser(t *testing.T) {
 
 	pool := sql.OpenDB(fixtureConnector{})
 	t.Cleanup(func() { _ = pool.Close() })
-	handler, err := readHandler(pool, settings)
+	handler, err := hostHandler(pool, settings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +133,8 @@ func TestTaskReadHostRequiresTaskClientCAAndDelegatedUser(t *testing.T) {
 	request(http.MethodGet, readScopePath, "", 401)
 	request(http.MethodGet, "/api/catalog/v1/products", "first", 404)
 	request(http.MethodPost, contextPath, "first", 404)
+	request(http.MethodGet, enrollHostPath, "first", 404)
+	request(http.MethodPost, enrollHostPath, "first", 404)
 	if nativeReads.Load() != 0 {
 		t.Fatal("an unauthenticated or unmounted request reached the identity source")
 	}
