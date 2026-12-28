@@ -9,6 +9,7 @@ const logoutRoute = '/api/auth/logout'
 const productsRoute = '/api/catalog/v1/products'
 const visibleProduct = { id: 'sample', name: 'Catalog 核准产品' }
 const catalog = '/api/catalog/v1/products/sample/development-context'
+const enrollment = '/api/catalog/v1/products/sample/enrollment'
 const submit = '/api/task/v1/products/sample/requirements'
 const task = '/api/task/v1/tasks/original-task'
 const actorA = '9007199254740993'
@@ -38,7 +39,7 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth, cookies = [] } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth, enroll, cookies = [] } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   session.setDefaultTimeout(4000)
@@ -71,6 +72,10 @@ async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attribu
     if (url.origin === origin && url.pathname === productsRoute) {
       traffic.push([request.method(), url.pathname])
       return list ? list(route, request) : route.fulfill({ json: visible() })
+    }
+    if (url.origin === origin && url.pathname === enrollment) {
+      traffic.push([request.method(), url.pathname])
+      return enroll ? enroll(route, request) : route.fulfill({ status: 404, json: { code: 'product_not_found' } })
     }
     if (url.origin === origin && [catalog, submit, task].includes(url.pathname)) {
       traffic.push([request.method(), url.pathname])
@@ -495,7 +500,7 @@ test('live 挂载前只读一次产品列表，按精确 ID 展示目录名称',
 })
 
 for (const [label, response, message] of [
-  ['目标缺失', { json: visible([{ id: 'Sample', name: '不可回退项' }]) }, '当前产品不可用'],
+  ['目标缺失', { json: visible([{ id: 'Sample', name: '不可回退项' }]) }, '当前账号暂不能确认此项登记'],
   ['目标重复', { json: visible([visibleProduct, { ...visibleProduct, name: '重复名称' }]) }, '暂无法核对当前产品'],
   ['产品名空白', { json: visible([{ ...visibleProduct, name: '  ' }]) }, '暂无法核对当前产品'],
   ['会话失效', { status: 401, json: { code: 'authentication_required' } }, '会话已失效'],
@@ -511,7 +516,7 @@ for (const [label, response, message] of [
     if (label === '会话失效') await button('登录').waitFor()
     assert.doesNotMatch(await page.locator('body').innerText(), /验证产品|Catalog 核准产品|检查示例配置/)
     assert.equal(await button('提交验证').count(), 0)
-    assert.deepEqual(traffic, [['GET', productsRoute]])
+    assert.deepEqual(traffic, label === '目标缺失' ? [['GET', productsRoute], ['GET', enrollment]] : [['GET', productsRoute]])
     assert.deepEqual(await savedSubmission(page), stored)
   })
 }
@@ -532,7 +537,7 @@ test('历史恢复撤下已显示的产品与原单，重新按当前会话核�
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   })
-  await page.getByRole('alert').filter({ hasText: '当前产品不可用' }).waitFor()
+  await page.getByText('当前账号暂不能确认此项登记', { exact: false }).waitFor()
   assert.equal(await detail.count(), 0)
   assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
   assert.equal(await button('提交验证').count(), 0)
@@ -563,11 +568,11 @@ test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', as
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
   })
-  await page.getByRole('alert').filter({ hasText: '当前产品不可用' }).waitFor()
+  await page.getByText('当前账号暂不能确认此项登记', { exact: false }).waitFor()
   delayed.resolve()
   await finishedOld
   assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
-  assert.deepEqual(traffic, [['GET', productsRoute], ['GET', productsRoute]])
+  assert.deepEqual(traffic, [['GET', productsRoute], ['GET', productsRoute], ['GET', enrollment]])
 })
 
 
@@ -1028,4 +1033,269 @@ test('跨标签页换号后的已知 ID 读回拒绝过时归属，重核后等�
   assert.equal(accepted.length, 1)
   assert.deepEqual(await savedSubmission(page, actorA), aTask)
   assert.deepEqual(await savedSubmission(page, actorB), bTask)
+})
+
+const approval = {
+  product: { id: 'sample', name: '示例交付产品' },
+  developmentProject: { id: 'check-project', name: '研发协作项目' },
+  repository: { id: 'check-repository', name: '用来确认登记流程的示例代码仓库' },
+  machine: { id: 'local-runner', name: '本人的研发工作站' },
+}
+const enrollmentReceipt = { productId: approval.product.id, defaultMachineId: approval.machine.id }
+const emptyBinding = { ...settings, defaultMachineId: null, machines: [] }
+const bindingReady = { ...settings, machines: [{ id: approval.machine.id, name: approval.machine.name, state: 'selectable' }] }
+const bindingWaiting = { ...settings, machines: [{ id: approval.machine.id, name: approval.machine.name, state: 'blocked', reason: 'offline' }] }
+const enrollmentWrites = traffic => traffic.filter(([method, endpoint]) => method === 'POST' && endpoint === enrollment)
+const confirmLabel = '确认登记并进入需求页'
+const pendingEnrollment = (page, actorId = actorA) => page.evaluate(
+  key => JSON.parse(sessionStorage.getItem(key)), 'tiyloop.enrollment.' + JSON.stringify([actorId, 'sample']),
+)
+
+function confirmBody(request) {
+  assert.equal(request.method(), 'POST')
+  assert.deepEqual(request.postDataJSON(), {
+    confirmed: true, projectId: approval.developmentProject.id, repositoryId: approval.repository.id,
+    runnerId: approval.machine.id,
+  })
+}
+
+test('研发登记首次缺产品，先预览和聚焦，确认只写一次再读产品及机器', async t => {
+  let imported = false
+  const { page, button, traffic } = await open(t, {
+    width: 320,
+    list: route => route.fulfill({ json: visible(imported ? [approval.product] : [{ id: 'other', name: '其他产品' }]) }),
+    reply: (route, request, path) => {
+      assert.equal(path, catalog)
+      assert.equal(imported, true)
+      return route.fulfill({ json: bindingWaiting })
+    },
+    enroll: (route, request) => {
+      if (request.method() === 'GET') return route.fulfill({ json: approval })
+      confirmBody(request)
+      imported = true
+      return route.fulfill({ json: enrollmentReceipt })
+    },
+  })
+  await button(confirmLabel).waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), '确认研发登记')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  assert.doesNotMatch(await page.locator('main').innerText(), /check-project|check-repository|local-runner|其他产品/)
+  assert.equal(enrollmentWrites(traffic).length, 0)
+  if (process.env.ENROLL_PREVIEW) await page.screenshot({ path: process.env.ENROLL_PREVIEW })
+  await button(confirmLabel).evaluate(button => { button.click(); button.click() })
+  await page.getByText('研发登记已确认。', { exact: true }).waitFor()
+  assert.equal(await pendingEnrollment(page), null)
+  await page.getByText(/执行机离线/).filter({ visible: true }).last().waitFor()
+  assert.equal(enrollmentWrites(traffic).length, 1)
+  assert.deepEqual(taskRequests(traffic), [])
+  assert(traffic.findIndex(([method, path]) => method === 'POST' && path === enrollment) <
+    traffic.findIndex(([, path]) => path === catalog))
+})
+
+test('研发登记已有产品的空绑定只从空态打开，Esc 和绑定成功均保留草稿', async t => {
+  let bound = false
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => {
+      assert.equal(path, catalog)
+      return route.fulfill({ json: bound ? bindingReady : emptyBinding })
+    },
+    enroll: (route, request) => {
+      if (request.method() === 'GET') return route.fulfill({ json: approval })
+      confirmBody(request)
+      bound = true
+      return route.fulfill({ json: enrollmentReceipt })
+    },
+  })
+  await input.fill('必须保留的合成草稿')
+  const trigger = button('核对可登记的执行机')
+  await trigger.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '绑定研发执行机' })
+  await dialog.getByText(approval.machine.name, { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await trigger.evaluate(element => element === document.activeElement), true)
+  assert.equal(await input.inputValue(), '必须保留的合成草稿')
+  assert.equal(enrollmentWrites(traffic).length, 0)
+  await trigger.click()
+  await dialog.getByRole('button', { name: '绑定为我的默认执行机' }).click()
+  await page.getByText('已绑定为个人默认执行机。', { exact: true }).waitFor()
+  assert.equal(await input.inputValue(), '必须保留的合成草稿')
+  assert.equal(await page.getByRole('combobox', { name: '本地执行机' }).inputValue(), approval.machine.id)
+  assert.equal(enrollmentWrites(traffic).length, 1)
+  assert.deepEqual(taskRequests(traffic), [])
+})
+
+test('研发登记空绑定时仍可先按 ID 查看原单，普通列表 HTTP 404 不触发预览', async t => {
+  const { page, button, traffic } = await open(t, {
+    stored: { key: 'original-key', id: record.id },
+    reply: (route, request, path) => route.fulfill({ json: path === catalog ? emptyBinding : record }),
+  })
+  await button('核对可登记的执行机').waitFor()
+  await button('查看详情，检查示例配置').click()
+  await page.getByRole('dialog').getByText('读取配置', { exact: true }).waitFor()
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert(!traffic.some(([, path]) => path === enrollment))
+
+  const missing = await open(t, {
+    list: route => route.fulfill({ status: 404, json: { code: 'product_not_found' } }),
+    reply: route => route.abort(),
+  })
+  await missing.page.getByText('当前产品不可用', { exact: true }).waitFor()
+  assert.deepEqual(missing.traffic, [['GET', productsRoute]])
+})
+
+test('研发登记结果未知时只核对，产品和本人默认机都确认后才进入', async t => {
+  let visibleProductNow = false
+  let defaultVerified = false
+  const { page, button, traffic } = await open(t, {
+    list: route => route.fulfill({ json: visible(visibleProductNow ? [approval.product] : []) }),
+    reply: (route, request, path) => {
+      assert.equal(path, catalog)
+      return route.fulfill({ json: defaultVerified ? bindingReady : emptyBinding })
+    },
+    enroll: (route, request) => {
+      if (request.method() === 'GET') return route.fulfill({ json: approval })
+      confirmBody(request)
+      visibleProductNow = true
+      return route.fulfill({ status: 503, json: { code: 'catalog_unavailable' } })
+    },
+  })
+  await button(confirmLabel).click()
+  await page.getByText('登记结果尚未确认，请核对登记结果。').waitFor()
+  assert.deepEqual(await pendingEnrollment(page), { mode: 'first', machineId: approval.machine.id })
+  await page.reload()
+  await page.getByText('上次登记结果尚未确认，请先核对原登记结果。').waitFor()
+  assert.equal(await button(confirmLabel).count(), 0)
+  assert.equal(await button('重新核对登记信息').count(), 0)
+  assert.deepEqual(traffic.filter(([, path]) => path === enrollment), [['GET', enrollment], ['POST', enrollment]])
+  await button('重新核对登记结果').click()
+  await page.getByText(/尚未核实产品和默认执行机/).waitFor()
+  assert.equal(await button(confirmLabel).count(), 0)
+  assert.equal(enrollmentWrites(traffic).length, 1)
+  defaultVerified = true
+  await button('重新核对登记结果').click()
+  await page.getByText('研发登记已确认。', { exact: true }).waitFor()
+  assert.equal(await pendingEnrollment(page), null)
+  assert.equal(enrollmentWrites(traffic).length, 1)
+  assert.deepEqual(taskRequests(traffic), [])
+})
+
+test('研发登记明确冲突后废弃预览，重读只恢复待确认', async t => {
+  let previewReads = 0
+  const { page, button, traffic } = await open(t, {
+    list: route => route.fulfill({ json: visible([]) }),
+    reply: route => route.abort(),
+    enroll: (route, request) => {
+      if (request.method() === 'GET') {
+        previewReads++
+        return route.fulfill({ json: approval })
+      }
+      confirmBody(request)
+      return route.fulfill({ status: 409, json: { code: 'enrollment_conflict' } })
+    },
+  })
+  await button(confirmLabel).click()
+  await page.getByText('登记目标已变化，请重新核对登记信息。').waitFor()
+  assert.equal(await pendingEnrollment(page), null)
+  assert.equal(await button(confirmLabel).count(), 0)
+  await button('重新核对登记信息').click()
+  await button(confirmLabel).waitFor()
+  assert.equal(previewReads, 2)
+  assert.equal(enrollmentWrites(traffic).length, 1)
+})
+
+test('研发登记确认前换账号，旧预览撤下且没有确认 POST', async t => {
+  let actor = actorA
+  const { page, button, traffic } = await open(t, {
+    list: route => route.fulfill({ json: visible(actor === actorA ? [] : [visibleProduct], actor) }),
+    reply: route => route.fulfill({ json: settings }),
+    enroll: (route, request) => {
+      assert.equal(request.method(), 'GET')
+      return route.fulfill({ json: approval })
+    },
+  })
+  await button(confirmLabel).waitFor()
+  actor = actorB
+  await button(confirmLabel).click()
+  await page.getByText(visibleProduct.name, { exact: true }).waitFor()
+  assert.equal(await page.getByText(approval.machine.name, { exact: true }).count(), 0)
+  assert.equal(enrollmentWrites(traffic).length, 0)
+  assert.deepEqual(taskRequests(traffic), [])
+})
+
+test('研发登记在途历史恢复只核对晚到结果，不再次确认或挂载旧预览', async t => {
+  let bound = false
+  const writing = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  t.after(release.resolve)
+  const { page, button, traffic } = await open(t, {
+    list: route => route.fulfill({ json: visible(bound ? [approval.product] : []) }),
+    reply: (route, request, path) => {
+      assert.equal(path, catalog)
+      return route.fulfill({ json: bindingReady })
+    },
+    enroll: async (route, request) => {
+      if (request.method() === 'GET') return route.fulfill({ json: approval })
+      confirmBody(request)
+      writing.resolve()
+      await release.promise
+      try { await route.fulfill({ json: enrollmentReceipt }) } catch { /* Pagehide intentionally aborts the old fetch. */ }
+    },
+  })
+  await button(confirmLabel).click()
+  await writing.promise
+  assert.deepEqual(await pendingEnrollment(page), { mode: 'first', machineId: approval.machine.id })
+  await returnFromHistory(page)
+  await page.getByText('上次登记结果尚未确认，请先核对原登记结果。').waitFor()
+  await page.reload()
+  await page.getByText('上次登记结果尚未确认，请先核对原登记结果。').waitFor()
+  assert.deepEqual(traffic.filter(([, path]) => path === enrollment), [['GET', enrollment], ['POST', enrollment]])
+  assert.equal(await button(confirmLabel).count(), 0)
+  assert.equal(await page.getByText(approval.machine.name, { exact: true }).count(), 0)
+  bound = true
+  release.resolve()
+  await button('重新核对登记结果').click()
+  await page.getByText('研发登记已确认。', { exact: true }).waitFor()
+  assert.equal(await pendingEnrollment(page), null)
+  assert.equal(enrollmentWrites(traffic).length, 1)
+})
+
+test('研发登记待核绑定按账号恢复，保留原单且不向另一账号显示待核入口', async t => {
+  let actor = actorA
+  let bound = false
+  const stored = { key: 'original-key', id: record.id }
+  const { page, button, traffic } = await open(t, {
+    stored,
+    list: route => route.fulfill({ json: visible([visibleProduct], actor) }),
+    reply: (route, request, path) => route.fulfill({ json: path === task ? record : bound || actor === actorB ? bindingReady : emptyBinding }),
+    enroll: (route, request) => {
+      if (request.method() === 'GET') return route.fulfill({ json: approval })
+      confirmBody(request)
+      return route.fulfill({ status: 503, json: { code: 'catalog_unavailable' } })
+    },
+  })
+  await button('核对可登记的执行机').click()
+  await button('绑定为我的默认执行机').click()
+  await page.getByText('登记结果尚未确认，请核对登记结果。').waitFor()
+  assert.deepEqual(await pendingEnrollment(page), { mode: 'bind', machineId: approval.machine.id })
+  actor = actorB
+  await page.reload()
+  await page.getByRole('combobox', { name: '本地执行机' }).waitFor()
+  assert.equal(await button('重新核对登记结果').count(), 0)
+  assert.equal(await pendingEnrollment(page, actorB), null)
+
+  actor = actorA
+  await page.reload()
+  await button('查看详情，检查示例配置').waitFor()
+  await button('重新核对登记结果').click()
+  const dialog = page.getByRole('dialog', { name: '绑定研发执行机' })
+  await dialog.getByText('上次登记结果尚未确认，请先核对原登记结果。').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: '绑定为我的默认执行机' }).count(), 0)
+  bound = true
+  await dialog.getByRole('button', { name: '重新核对登记结果' }).click()
+  await page.getByText('已绑定为个人默认执行机。', { exact: true }).waitFor()
+  assert.equal(await pendingEnrollment(page), null)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.deepEqual(taskRequests(traffic), [['GET', task], ['GET', task]])
+  assert.deepEqual(traffic.filter(([, path]) => path === enrollment), [['GET', enrollment], ['POST', enrollment]])
 })

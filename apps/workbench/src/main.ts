@@ -5,10 +5,12 @@ import 'element-plus/theme-chalk/el-drawer.css'
 import 'element-plus/theme-chalk/el-dialog.css'
 import './style.css'
 import App from './App.vue'
+import EnrollmentPanel from './EnrollmentPanel.vue'
+import { readPendingEnrollment, type EnrollmentTicket } from './enrollment-api'
 import LiveLogin from './LiveLogin.vue'
 import { signIn, signOut } from './session-api'
 import RequirementWorkbench from './RequirementWorkbench.vue'
-import { ApiError, getVisibleProduct, scopeFrom } from './requirement-api'
+import { ApiError, getProductSelection, scopeFrom, type DevelopmentContext } from './requirement-api'
 
 const root = document.querySelector<HTMLElement>('#app')!
 
@@ -32,6 +34,7 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
   let app: ReturnType<typeof createApp> | undefined
   const exitKey = 'tiyloop.exit-pending'
   let exitPending = false
+  const enrollmentPending = reactive(new Map<string, EnrollmentTicket>())
 
   function rememberExit(value: boolean) {
     exitPending = value
@@ -100,26 +103,50 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
     app.mount(root)
   }
 
+  function actorChanged() {
+    clear()
+    open(true)
+  }
+
+  function scopeDenied(status: number, message: string) {
+    clear()
+    if (status === 401) showLogin(message)
+    else showNotice(message, false, { label: '退出登录', run: exit })
+  }
+
+  function showWorkbench(actorId: string, name: string, deferTaskRead: boolean, initialContext?: DevelopmentContext) {
+    unmount()
+    app = createApp(RequirementWorkbench, {
+      scope: { ...target, source: 'live', name, actorId },
+      deferTaskRead, initialContext, enrollmentPending,
+      onSignOut: exit,
+      onActorChanged: actorChanged,
+      onScopeDenied: scopeDenied,
+    })
+    app.mount(root)
+  }
+
   async function openProduct(request: AbortController, deferTaskRead = false) {
     try {
-      const product = await getVisibleProduct(target.productId, request.signal)
+      const product = await getProductSelection(target.productId, request.signal)
       if (pending !== request) return
-      unmount()
-      app = createApp(RequirementWorkbench, {
-        scope: { ...target, source: 'live', ...product },
-        deferTaskRead,
-        onSignOut: exit,
-        onActorChanged() {
-          clear()
-          open(true)
-        },
-        onScopeDenied(status: number, message: string) {
-          clear()
-          if (status === 401) showLogin(message)
-          else showNotice(message, false, { label: '退出登录', run: exit })
-        },
-      })
-      app.mount(root)
+      if (!enrollmentPending.has(product.actorId)) {
+        const restored = readPendingEnrollment(target.productId, product.actorId)
+        if (restored) enrollmentPending.set(product.actorId, restored)
+      }
+      if (product.name && enrollmentPending.get(product.actorId)?.mode !== 'first') {
+        showWorkbench(product.actorId, product.name, deferTaskRead)
+      } else {
+        unmount()
+        app = createApp(EnrollmentPanel, {
+          mode: 'first', productId: target.productId, actorId: product.actorId, pending: enrollmentPending,
+          onSignOut: exit,
+          onActorChanged: actorChanged,
+          onExpired: (message: string) => scopeDenied(401, message),
+          onSaved: (name: string, context: DevelopmentContext) => showWorkbench(product.actorId, name, deferTaskRead, context),
+        })
+        app.mount(root)
+      }
     } catch (error) {
       if (pending !== request) return
       if (error instanceof ApiError && error.status === 401) {
@@ -163,7 +190,7 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
 
   async function confirmExit(request: AbortController) {
     try {
-      await getVisibleProduct(target.productId, request.signal)
+      await getProductSelection(target.productId, request.signal)
     } catch (error) {
       if (pending !== request) return
       if (error instanceof ApiError && error.status === 401) {

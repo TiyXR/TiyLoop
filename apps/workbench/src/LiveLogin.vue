@@ -17,8 +17,8 @@ function submit(event: SubmitEvent) {
 </script>
 
 <template>
-  <div class="login-page">
-    <main class="login-panel">
+  <div class="entry-card-page">
+    <main class="entry-card">
       <h1>登录 TiyLoop</h1>
       <form @submit.prevent="submit">
         <label>登录名
@@ -35,14 +35,14 @@ function submit(event: SubmitEvent) {
 </template>
 
 <style scoped>
-.login-page {
+:global(.entry-card-page) {
   min-height: 100dvh;
   display: grid;
   align-items: center;
   justify-items: center;
   padding: 16px;
 }
-.login-panel {
+:global(.entry-card) {
   width: min(100%, 380px);
   margin: 0;
   padding: 24px;
