@@ -103,7 +103,7 @@ func TestCatalogMySQL84(t *testing.T) {
 		t.Fatal(err)
 	}
 	rebuilt := NewStoredCatalog(rebuiltStore, upstream)
-	if got := browserProducts(t, rebuilt, 200); got != `{"products":[{"id":"demo","name":"持久化产品"}]}` {
+	if got := browserProducts(t, rebuilt, 200); got != `{"products":[{"id":"demo","name":"持久化产品"}],"actorId":"11"}` {
 		t.Fatalf("persistent products: %s", got)
 	}
 	for _, tc := range []struct{ token, id, denied string }{
@@ -162,7 +162,7 @@ func TestCatalogMySQLBrowserFixture(t *testing.T) {
 		defaults: map[int64]string{11: "offline", 22: "other"},
 	}
 	c := &StoredCatalog{store: store, upstream: catalogMySQLNative(t)}
-	if got := browserProducts(t, c, 200); got != `{"products":[{"id":"demo","name":"持久化产品"}]}` {
+	if got := browserProducts(t, c, 200); got != `{"products":[{"id":"demo","name":"持久化产品"}],"actorId":"11"}` {
 		t.Fatalf("fixture product list: %s", got)
 	}
 	for _, tc := range []struct{ token, want, other string }{

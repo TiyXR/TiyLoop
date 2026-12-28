@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +92,8 @@ func (c *StoredCatalog) visibleProducts(ctx context.Context, caller Caller, _ st
 	}
 	return struct {
 		Products []reference `json:"products"`
-	}{result}, nil
+		ActorID  string      `json:"actorId"`
+	}{Products: result, ActorID: strconv.FormatInt(caller.UserID, 10)}, nil
 }
 
 func (l *LoopForge) visibleProjectIDs(ctx context.Context, caller Caller) (map[string]bool, error) {

@@ -61,11 +61,19 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 		case "/api/auth/current":
 			switch cookie.Value {
 			case "first":
-				fmt.Fprint(w, `{"authRequired":true,"user":{"id":11,"isGuest":false}}`)
+				fmt.Fprint(w, `{"authRequired":true,"user":{"id":11,"isGuest":false,"loginName":"private-fixture","email":"private-fixture"}}`)
 			case "second":
 				fmt.Fprint(w, `{"authRequired":true,"user":{"id":22,"isGuest":false}}`)
 			case "guest":
 				fmt.Fprint(w, `{"authRequired":true,"user":{"id":0,"isGuest":true}}`)
+			case "revoked":
+				w.WriteHeader(http.StatusUnauthorized)
+			case "missing-id":
+				fmt.Fprint(w, `{"authRequired":true,"user":{"isGuest":false}}`)
+			case "zero-id":
+				fmt.Fprint(w, `{"authRequired":true,"user":{"id":0,"isGuest":false}}`)
+			case "negative-id":
+				fmt.Fprint(w, `{"authRequired":true,"user":{"id":-11,"isGuest":false}}`)
 			default:
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}
@@ -144,13 +152,18 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 	} {
 		request(entry.method, entry.path, "first", 404)
 	}
-	request(http.MethodGet, listPath, "", 401)
+	if body := request(http.MethodGet, listPath, "", 401); body != `{"code":"authentication_required"}` {
+		t.Fatalf("missing session = %s", body)
+	}
 	if nativeReads.Load() != 0 {
 		t.Fatal("an unmounted or unauthenticated route contacted the origin")
 	}
 
-	if body := request(http.MethodGet, listPath, "first", 200); body != `{"products":[{"id":"sample","name":"验证产品"}]}` {
-		t.Fatalf("product list = %s", body)
+	for _, tc := range []struct{ session, actorID string }{{"first", "11"}, {"second", "22"}, {"first", "11"}} {
+		want := `{"products":[{"id":"sample","name":"验证产品"}],"actorId":"` + tc.actorID + `"}`
+		if body := request(http.MethodGet, listPath, tc.session, 200); body != want {
+			t.Fatalf("product list = %s, want %s", body, want)
+		}
 	}
 	for _, tc := range []struct{ user, other string }{{"first", "second"}, {"second", "first"}} {
 		body := request(http.MethodGet, contextPath, tc.user, 200)
@@ -159,8 +172,16 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 			t.Fatalf("unexpected personal scope: %s", body)
 		}
 	}
-	request(http.MethodGet, listPath, "guest", 401)
-	request(http.MethodGet, listPath, "unavailable", 503)
+	for _, session := range []string{"guest", "revoked"} {
+		if body := request(http.MethodGet, listPath, session, 401); body != `{"code":"authentication_required"}` {
+			t.Fatalf("rejected session %s = %s", session, body)
+		}
+	}
+	for _, session := range []string{"missing-id", "zero-id", "negative-id", "unavailable"} {
+		if body := request(http.MethodGet, listPath, session, 503); body != `{"code":"catalog_unavailable"}` {
+			t.Fatalf("unverifiable session %s = %s", session, body)
+		}
+	}
 
 	cancel()
 	select {

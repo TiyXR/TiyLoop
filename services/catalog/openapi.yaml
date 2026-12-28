@@ -10,7 +10,7 @@ paths:
       description: Available on the stored same-origin browser handler. The list is complete and sorted by product ID.
       responses:
         '200':
-          description: Visible Catalog products
+          description: Visible Catalog products and the verified actor for the same request
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -19,8 +19,12 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [products]
+                required: [products, actorId]
                 properties:
+                  actorId:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                    description: Verified current user ID as a positive decimal string. Use only to partition local workbench state.
                   products:
                     type: array
                     items:

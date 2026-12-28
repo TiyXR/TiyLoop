@@ -72,8 +72,8 @@ func TestStoredProductsRequireCompleteNativeVisibility(t *testing.T) {
 		header     string
 		want       string
 	}{
-		{"complete", `[{"id":"development","name":"原生项目"},{"id":"archived","name":"已归档","archivedAt":"2026-01-01T00:00:00Z"}]`, 200, "", `{"products":[{"id":"demo","name":"验证产品"}]}`},
-		{"empty", "[]", 200, "", `{"products":[]}`},
+		{"complete", `[{"id":"development","name":"原生项目"},{"id":"archived","name":"已归档","archivedAt":"2026-01-01T00:00:00Z"}]`, 200, "", `{"products":[{"id":"demo","name":"验证产品"}],"actorId":"9007199254740993"}`},
+		{"empty", "[]", 200, "", `{"products":[],"actorId":"9007199254740993"}`},
 		{"null", "null", 503, "", ""},
 		{"paginated array", `[{"id":"development","name":"研发"}]`, 503, "Link", ""},
 		{"partial HTTP response", "[]", 503, "", ""},
@@ -85,7 +85,7 @@ func TestStoredProductsRequireCompleteNativeVisibility(t *testing.T) {
 			origin := browserNative(t, func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.RequestURI() {
 				case currentSessionPath:
-					writeBrowserIdentity(w, 11)
+					_, _ = w.Write([]byte(`{"authRequired":true,"user":{"id":9007199254740993,"isGuest":false}}`))
 				case "/api/projects":
 					if tc.header != "" {
 						w.Header().Set(tc.header, `</more>; rel="next"`)
