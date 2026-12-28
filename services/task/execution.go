@@ -11,6 +11,9 @@ import (
 const observationInterval = 30 * time.Second
 
 func (s service) save(ctx context.Context, row *record) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	ok, err := s.store.replace(ctx, *row)
 	if err != nil || !ok {
 		return false
@@ -106,7 +109,7 @@ func (s service) start(ctx context.Context, who Identity, scope catalogContext, 
 	}
 	var run nativeTask
 	if err := s.LoopForge.request(ctx, who.LoopForge, http.MethodPost, path+"/dispatch", dispatch, &run, http.StatusCreated); err == nil &&
-		run.IssueID == d.IssueID && run.WorkflowID == plan.WorkflowID && segment(run.ID) && segment(run.RunID) {
+		d.acceptsTask(run) && run.initialDispatch() {
 		d.NativeTaskID, d.RunID = run.ID, run.RunID
 		d.Phase, d.Status, d.Blocker = "run_linked", "queued", ""
 	}
@@ -184,17 +187,26 @@ func (s service) readRun(ctx context.Context, who Identity, d data) (nativeRun, 
 		if err := s.LoopForge.request(ctx, who.LoopForge, http.MethodGet, issuePath(d.IssueID)+"/runs", nil, &candidates, http.StatusOK); err != nil {
 			return run, false
 		}
-		var match string
+		var match nativeTask
 		for _, candidate := range candidates {
 			if !d.acceptsRun(candidate) {
 				continue
 			}
-			if match != "" && candidate.ID != match {
+			taskID := candidate.ExecutionContext.TaskID
+			var task nativeTask
+			if err := s.LoopForge.request(ctx, who.LoopForge, http.MethodGet, "/api/tasks/"+taskID, nil, &task, http.StatusOK); err != nil ||
+				!d.acceptsTask(task) || task.ID != taskID || task.RunID != candidate.ID {
 				return run, false
 			}
-			match = candidate.ID
+			if !task.initialDispatch() {
+				continue
+			}
+			if match.ID != "" && (match.ID != task.ID || match.RunID != task.RunID) {
+				return run, false
+			}
+			match = task
 		}
-		d.RunID = match
+		d.RunID, d.NativeTaskID = match.RunID, match.ID
 	}
 	if !segment(d.RunID) {
 		return run, false

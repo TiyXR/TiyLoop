@@ -93,8 +93,17 @@ var (
 
 func taskURL(id string) string { return "/api/task/v1/tasks/" + id }
 
-func reply(c *gin.Context, status int, row record) {
+const pendingSubmissionWindow = 30 * time.Second
+
+func (d data) awaitingUnsentRetry(now time.Time) bool {
+	return d.Status == "accepted" && d.Phase == "" && !d.NextCheck.After(now)
+}
+
+func (s service) reply(c *gin.Context, status int, row record) {
 	d := row.Data
+	if d.awaitingUnsentRetry(s.now()) {
+		d.Status, d.Blocker = "blocked", "submission_not_dispatched"
+	}
 	c.JSON(status, view{
 		ID: row.ID, URL: taskURL(row.ID), ProductID: row.ProductID, Input: d.Request,
 		Status: d.Status, StartVersion: d.Plan.StartVersion, Blocker: d.Blocker,
@@ -186,28 +195,46 @@ func (s service) submit(c *gin.Context) {
 	ctx := c.Request.Context()
 	row, err := s.store.create(ctx, record{
 		ID: id, Actor: who.Actor, ProductID: product, Key: key, Revision: 1,
-		Data: data{Request: input, Status: "accepted"},
+		Data: data{Request: input, Status: "accepted", NextCheck: s.now().Add(pendingSubmissionWindow)},
 	})
 	if err != nil {
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
+	status := http.StatusCreated
 	if row.ID != id {
 		if !reflect.DeepEqual(row.Data.Request, input) {
 			fail(c, http.StatusConflict, "submission_key_conflict")
 			return
 		}
-		reply(c, http.StatusOK, row)
-		return
+		status = http.StatusOK
+		if !row.Data.awaitingUnsentRetry(s.now()) {
+			s.reply(c, status, row)
+			return
+		}
+		// Take over only an expired submission without a persisted native write.
+		// Advancing the revision also prevents an old submitter from writing.
+		retry := row
+		retry.Data.NextCheck = s.now().Add(pendingSubmissionWindow)
+		if !s.save(ctx, &retry) {
+			saved, err := s.store.find(ctx, row.ID)
+			if err != nil {
+				fail(c, http.StatusServiceUnavailable, "task_unavailable")
+				return
+			}
+			s.reply(c, status, saved)
+			return
+		}
+		row = retry
 	}
 	s.start(ctx, who, scope, row)
-	saved, err := s.store.find(ctx, id)
+	saved, err := s.store.find(ctx, row.ID)
 	if err != nil {
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
-	c.Header("Location", taskURL(id))
-	reply(c, http.StatusCreated, saved)
+	c.Header("Location", taskURL(row.ID))
+	s.reply(c, status, saved)
 }
 
 func (s service) get(c *gin.Context) {
@@ -238,5 +265,5 @@ func (s service) get(c *gin.Context) {
 	if row.Actor == who.Actor {
 		row = s.refresh(ctx, who, row)
 	}
-	reply(c, http.StatusOK, row)
+	s.reply(c, http.StatusOK, row)
 }

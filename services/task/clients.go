@@ -125,7 +125,17 @@ type nativeIssue struct {
 	AutoDispatch      bool   `json:"autoDispatch"`
 }
 
-type nativeTask struct{ ID, IssueID, WorkflowID, RunID string }
+type nativeTask struct {
+	ID, IssueID, WorkflowID, RunID, DispatchMode, TriggerOrigin string
+}
+
+func (t nativeTask) initialDispatch() bool {
+	return t.DispatchMode == "primary" && t.TriggerOrigin == "manual"
+}
+
+func (d data) acceptsTask(t nativeTask) bool {
+	return segment(t.ID) && segment(t.RunID) && t.IssueID == d.IssueID && t.WorkflowID == d.Plan.WorkflowID
+}
 
 type nativeRun struct {
 	ID, WorkflowID, Status string

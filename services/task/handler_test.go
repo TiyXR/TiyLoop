@@ -61,19 +61,22 @@ type fixture struct {
 	issue                           nativeIssue
 	lost, runStatus                 string
 	source                          string
+	machineState, machineReason     string
 	revision                        int
 	runCount                        int
+	onlyRerun                       bool
 	artifactExit                    int
 	staleArtifact                   bool
 	approved                        bool
 	clock                           atomic.Int64
 	mu                              sync.Mutex
 	creates, dispatches, preflights atomic.Int32
+	nativeTaskReads                 atomic.Int32
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{runStatus: "running", source: "live", runCount: 1, approved: true, revision: 1,
+	f := &fixture{runStatus: "running", source: "live", machineState: "selectable", runCount: 1, approved: true, revision: 1,
 		store: &testStore{rows: map[string]record{}},
 	}
 	f.now = func() time.Time { return time.Unix(f.clock.Load(), 0).UTC() }
@@ -86,7 +89,8 @@ func newFixture(t *testing.T) *fixture {
 			w.WriteHeader(404)
 			return
 		}
-		fmt.Fprintf(w, `{"source":%q,"productId":"product-a","developmentProject":{"id":"native-project"},"repository":{"id":"native-repo"},"canDevelop":%t,"defaultMachineId":"dev","machines":[{"id":"dev","state":"selectable"},{"id":"offline","state":"blocked","reason":"offline"}]}`, f.source, actor == "authorized-alice")
+		fmt.Fprintf(w, `{"source":%q,"productId":"product-a","developmentProject":{"id":"native-project"},"repository":{"id":"native-repo"},"canDevelop":%t,"defaultMachineId":"dev","machines":[{"id":"dev","state":%q,"reason":%q},{"id":"offline","state":"blocked","reason":"offline"}]}`,
+			f.source, actor == "authorized-alice", f.machineState, f.machineReason)
 	}))
 	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -131,22 +135,38 @@ func newFixture(t *testing.T) *fixture {
 				return
 			}
 			w.WriteHeader(201)
-			fmt.Fprintf(w, `{"id":"native-task","issueId":%q,"workflowId":"fixture","runId":"run-1"}`, f.issue.ID)
+			fmt.Fprintf(w, `{"id":"task-run-1","issueId":%q,"workflowId":"fixture","runId":"run-1","dispatchMode":"primary","triggerOrigin":"manual"}`, f.issue.ID)
 		case r.Method == "GET" && r.URL.Path == issuePath(f.issue.ID):
 			json.NewEncoder(w).Encode(map[string]nativeIssue{"issue": f.issue})
 		case r.Method == "GET" && r.URL.Path == issuePath(f.issue.ID)+"/runs":
 			fmt.Fprint(w, "[")
-			for i := 1; i <= f.runCount; i++ {
-				if i > 1 {
-					fmt.Fprint(w, ",")
+			if f.onlyRerun {
+				f.writeRun(t, w, "rerun-2")
+			} else {
+				for i := 1; i <= f.runCount; i++ {
+					if i > 1 {
+						fmt.Fprint(w, ",")
+					}
+					f.writeRun(t, w, fmt.Sprintf("run-%d", i))
 				}
-				f.writeRun(t, w, fmt.Sprintf("run-%d", i))
 			}
 			fmt.Fprint(w, "]")
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/tasks/task-"):
+			f.nativeTaskReads.Add(1)
+			runID := strings.TrimPrefix(r.URL.Path, "/api/tasks/task-")
+			mode := "primary"
+			if runID == "rerun-2" {
+				mode = "rerun"
+			}
+			fmt.Fprintf(w, `{"id":%q,"issueId":%q,"workflowId":"fixture","runId":%q,"dispatchMode":%q,"triggerOrigin":"manual"}`, "task-"+runID, f.issue.ID, runID, mode)
 		case r.Method == "GET" && r.URL.Path == "/api/runs/run-1":
 			f.writeRun(t, w, "run-1")
 		case r.Method == "GET" && r.URL.Path == "/api/runs/run-1/artifacts/check-1":
 			fmt.Fprintf(w, `{"startCommit":%q,"summary":"样例结果已核对","exitCode":%d}`, startCommit, f.artifactExit)
+		case r.Method == "GET" && r.URL.Path == "/api/runs/rerun-2":
+			f.writeRun(t, w, "rerun-2")
+		case r.Method == "GET" && r.URL.Path == "/api/runs/rerun-2/artifacts/check-1":
+			fmt.Fprintf(w, `{"startCommit":%q,"summary":"后续重跑结果","exitCode":0}`, startCommit)
 		default:
 			t.Errorf("unexpected native request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(404)
@@ -178,8 +198,8 @@ func newFixture(t *testing.T) *fixture {
 }
 func (f *fixture) writeRun(t *testing.T, w http.ResponseWriter, id string) {
 	t.Helper()
-	fmt.Fprintf(w, `{"id":%q,"workflowId":"fixture","workflowSnapshot":{"version":2},"status":%q,"revision":%d,"repository":{"repositoryId":"native-repo"},"executionContext":{"projectId":"native-project","issueId":%q,"taskId":"native-task","issueRunnerId":"dev","executionRunnerId":"dev","responsibleUserId":7},"nodes":{"verify":{"status":"succeeded","attempt":2}},"artifacts":[{"id":"check-1","runId":%q,"nodeId":"verify","attempt":2,"name":"result.json","stale":%t}]}`,
-		id, f.runStatus, f.revision, f.issue.ID, id, f.staleArtifact)
+	fmt.Fprintf(w, `{"id":%q,"workflowId":"fixture","workflowSnapshot":{"version":2},"status":%q,"revision":%d,"repository":{"repositoryId":"native-repo"},"executionContext":{"projectId":"native-project","issueId":%q,"taskId":%q,"issueRunnerId":"dev","executionRunnerId":"dev","responsibleUserId":7},"nodes":{"verify":{"status":"succeeded","attempt":2}},"artifacts":[{"id":"check-1","runId":%q,"nodeId":"verify","attempt":2,"name":"result.json","stale":%t}]}`,
+		id, f.runStatus, f.revision, f.issue.ID, "task-"+id, id, f.staleArtifact)
 }
 
 type testActor struct{}
@@ -304,6 +324,86 @@ func TestUnknownNeverReplaysNativeWrites(t *testing.T) {
 				t.Fatalf("unsafe dispatch recovery: %+v", got)
 			}
 		})
+	}
+}
+
+func TestLostDispatchDoesNotAdoptOnlyLaterRerun(t *testing.T) {
+	f := newFixture(t)
+	f.lost = "dispatch"
+	item := readView(t, perform(f.api, "alice", "POST", submission, "key", sample), 201)
+	f.mu.Lock()
+	// The original primary Task failed before it acquired a Run.
+	f.onlyRerun, f.runStatus = true, "succeeded"
+	f.mu.Unlock()
+	got := readView(t, perform(f.api, "alice", "GET", item.URL, "", ""), 200)
+	row, err := f.store.find(context.Background(), item.ID)
+	if err != nil || got.Status != "unknown" || got.Result != nil || row.Data.RunID != "" || row.Data.NativeTaskID != "" {
+		t.Fatalf("later rerun was adopted: %+v, %+v, %v", got, row.Data, err)
+	}
+	readView(t, perform(f.api, "alice", "POST", submission, "key", sample), 200)
+	if f.nativeTaskReads.Load() != 1 || f.dispatches.Load() != 1 || f.creates.Load() != 1 {
+		t.Fatal("expected a read-only native Task check without replay")
+	}
+}
+
+type interruptedCreate struct {
+	*testStore
+	cancel context.CancelFunc
+}
+
+func (s interruptedCreate) create(ctx context.Context, row record) (record, error) {
+	saved, err := s.testStore.create(ctx, row)
+	s.cancel()
+	return saved, err
+}
+
+func TestInterruptedBeforeNativeWriteCanRetryOriginalSubmission(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), testActor{}, "alice"))
+	defer cancel()
+	request := httptest.NewRequest("POST", submission, strings.NewReader(sample)).WithContext(ctx)
+	request.Header.Set("Idempotency-Key", "key")
+	interrupted := newHandler(interruptedCreate{f.store, cancel}, f.settings, f.now)
+	interrupted.ServeHTTP(httptest.NewRecorder(), request)
+	reopened := newHandler(f.store, f.settings, f.now)
+	saved := readView(t, perform(reopened, "alice", "POST", submission, "key", sample), 200)
+	f.clock.Add(31)
+	pending := readView(t, perform(reopened, "alice", "GET", saved.URL, "", ""), 200)
+	if pending.Status != "blocked" || pending.Blocker != "submission_not_dispatched" ||
+		f.creates.Load() != 0 || f.dispatches.Load() != 0 {
+		t.Fatalf("interrupted task was shown as queued or GET triggered a write: %+v", pending)
+	}
+	if res := perform(reopened, "bob", "POST", submission, "key", sample); res.Code != 403 {
+		t.Fatalf("read-only user resumed submission: HTTP %d", res.Code)
+	}
+	var calls sync.WaitGroup
+	replies := make([]*httptest.ResponseRecorder, 4)
+	for i := range replies {
+		calls.Go(func() { replies[i] = perform(reopened, "alice", "POST", submission, "key", sample) })
+	}
+	calls.Wait()
+	for _, res := range replies {
+		if got := readView(t, res, 200); got.ID != saved.ID {
+			t.Fatalf("retry changed task ID: %+v", got)
+		}
+	}
+	after := readView(t, perform(reopened, "alice", "GET", saved.URL, "", ""), 200)
+	if after.Status != "running" || f.creates.Load() != 1 || f.preflights.Load() != 1 || f.dispatches.Load() != 1 {
+		t.Fatalf("expected exactly one execution on the original task: %+v", after)
+	}
+}
+
+func TestUnverifiedCatalogBindingCannotDispatch(t *testing.T) {
+	f := newFixture(t)
+	f.machineState, f.machineReason = "blocked", "unverified"
+	for i, body := range []string{sample, strings.TrimSuffix(sample, "}") + `,"executionBindingId":"dev"}`} {
+		got := readView(t, perform(f.api, "alice", "POST", submission, fmt.Sprintf("key-%d", i), body), 201)
+		if got.Status != "blocked" || got.Blocker != "execution_machine_unavailable" {
+			t.Fatalf("unverified binding allowed: %+v", got)
+		}
+	}
+	if f.creates.Load() != 0 || f.dispatches.Load() != 0 {
+		t.Fatal("unverified binding triggered native write")
 	}
 }
 

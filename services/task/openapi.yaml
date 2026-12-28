@@ -11,7 +11,7 @@ paths:
         - name: Idempotency-Key
           in: header
           required: true
-          description: Stable across retries of the same submission by the same user.
+          description: Stable across retries of the same submission by the same user. Only an expired submission with no recorded native write can be resumed.
           schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,128}$'}
       requestBody:
         required: true
@@ -44,7 +44,7 @@ paths:
         - {name: taskId, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: Original task and latest observable status.
+          description: Original task and latest observable status. GET never initiates a native write.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Task'}
@@ -93,7 +93,7 @@ components:
             startVersion: {type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'}
             lastCheckedAt: {type: string, format: date-time}
             blocker:
-              enum: [execution_machine_unavailable, upstream_unavailable, release_lock_required, read_only_context_unverified, execution_unconfirmed, dispatch_preflight_blocked, issue_confirmed_dispatch_not_started, execution_failed, result_unverified]
+              enum: [execution_machine_unavailable, upstream_unavailable, release_lock_required, read_only_context_unverified, execution_unconfirmed, submission_not_dispatched, dispatch_preflight_blocked, issue_confirmed_dispatch_not_started, execution_failed, result_unverified]
             result:
               type: object
               required: [summary]
