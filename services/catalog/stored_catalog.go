@@ -161,11 +161,9 @@ func (c *StoredCatalog) developmentContext(ctx context.Context, caller Caller, p
 			return nil, err
 		}
 	}
-	var readiness *readinessRecord
-	if len(scope.LocalRunnerIDs) > 0 {
-		readiness = loadReadinessFile(c.readinessFile).forProduct(caller.UserID, productID, project.ID)
-	}
-	facts, err := c.upstream.developmentFactsForProject(ctx, caller, scope, project, readiness)
+	facts, err := c.upstream.developmentFactsForProject(ctx, caller, scope, project, func() *readinessRecord {
+		return loadReadinessFile(c.readinessFile).forProduct(caller.UserID, productID, project.ID)
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -131,7 +131,7 @@ func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope P
 	return l.developmentFactsForProject(ctx, caller, scope, project, nil)
 }
 
-func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Caller, scope ProductScope, project nativeProject, readiness *readinessRecord) (developmentFacts, error) {
+func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Caller, scope ProductScope, project nativeProject, loadReadiness func() *readinessRecord) (developmentFacts, error) {
 	if scope.RepositoryID == "" {
 		return developmentFacts{}, errRepositoryUnconfigured
 	}
@@ -155,6 +155,11 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 		runners, err := l.runners(ctx, caller, project.ID)
 		if err != nil {
 			return developmentFacts{}, err
+		}
+		// A withdrawal during the native query must affect this response.
+		var readiness *readinessRecord
+		if loadReadiness != nil {
+			readiness = loadReadiness()
 		}
 		for _, runner := range runners {
 			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(readiness), ownerID: runner.OwnerID})

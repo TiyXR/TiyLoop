@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -99,6 +100,8 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 		ids:      map[int64][]string{11: {"unverified"}, 22: {"other", "unverified"}},
 		defaults: map[int64]string{11: "unverified", 22: "other"},
 	}
+	path := filepath.Join(t.TempDir(), "readiness.json")
+	var revokeOnRunner atomic.Bool
 	native := browserNative(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.RequestURI() {
 		case currentSessionPath:
@@ -109,6 +112,12 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 				writeBrowserIdentity(w, 22)
 			}
 		case "/api/runners?projectId=development":
+			// Revoke before the native response is sent, within this Catalog request.
+			if revokeOnRunner.Swap(false) {
+				if err := os.Remove(path); err != nil {
+					t.Error(err)
+				}
+			}
 			if err := json.NewEncoder(w).Encode([]nativeRunner{readyWindowsRunner("unverified", 11), readyWindowsRunner("other", 22)}); err != nil {
 				t.Error(err)
 			}
@@ -117,7 +126,6 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 		}
 	})
 	withoutEvidence := &StoredCatalog{store: store, upstream: native}
-	path := filepath.Join(t.TempDir(), "readiness.json")
 	enabled := withoutEvidence.WithReadinessFile(path)
 	save := func(record *readinessRecord) {
 		t.Helper()
@@ -158,6 +166,15 @@ func TestStoredLiveReadinessRequiresCurrentScopedSnapshot(t *testing.T) {
 	verify(internal, "demo", firstSession, "unverified", "")
 	verify(browser, "other-product", firstSession, "unverified", "unverified")
 	verify(internal, "demo", secondSession, "other", "unverified")
+
+	revokeOnRunner.Store(true)
+	verify(browser, "demo", firstSession, "unverified", "unverified")
+	save(record)
+	verify(browser, "demo", firstSession, "unverified", "")
+	revokeOnRunner.Store(true)
+	verify(internal, "demo", firstSession, "unverified", "unverified")
+	save(record)
+	verify(internal, "demo", firstSession, "unverified", "")
 
 	record.Binding.ProjectID, record.Facts.ProjectID = "other-project", "other-project"
 	save(record)
