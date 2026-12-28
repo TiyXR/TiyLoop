@@ -20,6 +20,21 @@
 
 JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示，Task 只在合成路径消费该结果。真实接入使用 `NewHandler`，并核对 `source=live` 和派发前的真实就绪结果。产品和研发项目已确认可见时，仓库关联不可读返回 `409 development_binding_invalid`。
 
+## Task 内部产品读权
+
+将 `NewReadScopeHandler(resolve, lookup, upstream)` 只挂在 Task 到 Catalog 的内部入口。受信 `resolve` 须同时核验 Task 服务身份与当前用户委托。浏览器、公开业务入口和合成工厂只挂各自的处理器。
+
+`GET /internal/catalog/v1/products/{productId}/read-scope` 返回 `200` 和 `{"productId":"…","developmentProjectId":"…"}`，两项均为非空字符串。该结果经过产品可见性与同一操作者的原生项目读取确认。项目只读成员可使用。仓库关联及执行机准备不参与判定。历史单的目标仍取 Task 保存的执行关联。
+
+| HTTP | 结果 |
+| --- | --- |
+| `401` | `authentication_required` |
+| `404` | `product_not_found`，含原生项目读权拒绝 |
+| `409` | `development_project_unconfigured` 或 `development_binding_invalid` |
+| `503` | `catalog_unavailable` |
+
+以上响应均带 `Cache-Control: no-store`，失败体为 `{"code":"…"}`。提交和显式继续仍使用完整研发上下文。
+
 ## 本机验证
 
 在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。本机契约测试连通浏览器装配与 LoopForge HTTP 夹具。真实入口、真实绑定数据、机器就绪和需求派发须随候选联验。

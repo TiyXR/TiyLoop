@@ -95,23 +95,62 @@ func NewHandler(resolve ResolveCaller, lookup LookupProduct, upstream *LoopForge
 }
 
 func newHandler(resolve ResolveCaller, lookup LookupProduct, source developmentSource) http.Handler {
+	var query productQuery
+	if source.read != nil {
+		query = func(ctx context.Context, caller Caller, productID string, scope ProductScope) (any, error) {
+			facts, err := source.read(ctx, caller, scope)
+			if err != nil {
+				return nil, err
+			}
+
+			result := developmentContext{
+				Source:             source.name,
+				ProductID:          productID,
+				DevelopmentProject: facts.project,
+				Repository:         facts.repository,
+				CanDevelop:         facts.writable,
+				Machines:           []machine{},
+			}
+			if facts.writable {
+				for _, candidate := range facts.machines {
+					if candidate.ownerID != caller.UserID || !slices.Contains(scope.LocalRunnerIDs, candidate.ID) {
+						continue
+					}
+					result.Machines = append(result.Machines, candidate.machine)
+					if candidate.ID == scope.DefaultMachineID {
+						result.DefaultMachineID = &scope.DefaultMachineID
+					}
+				}
+				slices.SortFunc(result.Machines, func(a, b machine) int {
+					return cmp.Compare(a.ID, b.ID)
+				})
+			}
+			return result, nil
+		}
+	}
+	return newProductQueryHandler(route, resolve, lookup, source.timeout, source.requireNativeSession, query)
+}
+
+type productQuery func(context.Context, Caller, string, ProductScope) (any, error)
+
+func newProductQueryHandler(path string, resolve ResolveCaller, lookup LookupProduct, timeout time.Duration, requireNativeSession bool, query productQuery) http.Handler {
 	router := gin.New()
 	router.RedirectTrailingSlash = false
-	router.GET(route, func(c *gin.Context) {
+	router.GET(path, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		if resolve == nil || lookup == nil || source.read == nil {
+		if resolve == nil || lookup == nil || query == nil {
 			fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
 			return
 		}
 
-		ctx, cancel := context.WithTimeout(c.Request.Context(), source.timeout)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 		defer cancel()
 		caller, err := resolve(c.Request.WithContext(ctx))
 		if err != nil {
 			failRead(c, err)
 			return
 		}
-		if caller.UserID <= 0 || (source.requireNativeSession &&
+		if caller.UserID <= 0 || (requireNativeSession &&
 			(caller.LoopForgeSession == "" || caller.sessionCookie().Valid() != nil)) {
 			failRead(c, ErrAuthenticationRequired)
 			return
@@ -128,33 +167,10 @@ func newHandler(resolve ResolveCaller, lookup LookupProduct, source developmentS
 			failRead(c, errProjectUnconfigured)
 			return
 		}
-		facts, err := source.read(ctx, caller, scope)
+		result, err := query(ctx, caller, productID, scope)
 		if err != nil {
 			failRead(c, err)
 			return
-		}
-
-		result := developmentContext{
-			Source:             source.name,
-			ProductID:          productID,
-			DevelopmentProject: facts.project,
-			Repository:         facts.repository,
-			CanDevelop:         facts.writable,
-			Machines:           []machine{},
-		}
-		if facts.writable {
-			for _, candidate := range facts.machines {
-				if candidate.ownerID != caller.UserID || !slices.Contains(scope.LocalRunnerIDs, candidate.ID) {
-					continue
-				}
-				result.Machines = append(result.Machines, candidate.machine)
-				if candidate.ID == scope.DefaultMachineID {
-					result.DefaultMachineID = &scope.DefaultMachineID
-				}
-			}
-			slices.SortFunc(result.Machines, func(a, b machine) int {
-				return cmp.Compare(a.ID, b.ID)
-			})
 		}
 		c.JSON(http.StatusOK, result)
 	})
