@@ -10,7 +10,7 @@ import {
 } from './requirement-api'
 
 const { scope } = defineProps<{ scope: ProductScope }>()
-const emit = defineEmits<{ scopeDenied: [message: string] }>()
+const emit = defineEmits<{ scopeDenied: [status: number, message: string]; signOut: [] }>()
 const drafts = new Map<string, Draft>()
 const storageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
 interface SavedSubmission {
@@ -93,7 +93,7 @@ function applyReadDenial(error: ApiError, message = error.message) {
     context.value = undefined
     contextError.value = message
     invalidateRead(message)
-    emit('scopeDenied', message)
+    emit('scopeDenied', error.status, message)
   } else {
     hideTask()
     notice.value = message
@@ -115,7 +115,7 @@ async function loadContext() {
     contextError.value = error instanceof Error && !(error instanceof TypeError) && !(error instanceof DOMException) ? error.message : '暂无法核对研发范围'
     if (deniesAccess(error)) {
       invalidateRead(error.message)
-      emit('scopeDenied', error.message)
+      emit('scopeDenied', error.status, error.message)
     }
   } finally {
     loadingContext.value = false
@@ -211,7 +211,7 @@ async function submit(draft: Draft, accepted: () => void) {
         notice.value = error.message
         if (error.status === 401 || error.code === 'product_not_found') {
           invalidateRead(error.message)
-          emit('scopeDenied', error.message)
+          emit('scopeDenied', error.status, error.message)
           return
         }
         await loadContext()
@@ -272,6 +272,7 @@ async function recover(continueIfUnsent = false) {
           <span>平台</span><ChevronRight /><span>{{ scope.name }}</span>
         </nav>
         <span class="mode">{{ scope.source === 'demo' ? '合成接口' : '真实接口' }}</span>
+        <button v-if="scope.source === 'live'" class="text-link" @click="emit('signOut')">退出登录</button>
         <button class="icon-btn" :aria-label="dark ? '浅色模式' : '深色模式'" @click="dark = !dark">
           <Sun v-if="dark" /><Moon v-else />
         </button>

@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const origin = 'https://workbench.invalid'
+const loginRoute = '/api/auth/password'
+const logoutRoute = '/api/auth/logout'
 const productsRoute = '/api/catalog/v1/products'
 const visibleProduct = { id: 'sample', name: 'Catalog 核准产品' }
 const catalog = '/api/catalog/v1/products/sample/development-context'
@@ -31,7 +33,7 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, attributes = scope, list, reply } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, attributes = scope, list, reply, auth } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   const page = await session.newPage()
@@ -52,6 +54,10 @@ async function open(t, { mode = 'live', width = 1200, stored, attributes = scope
     const url = new URL(request.url())
     if (url.origin === origin && url.pathname === '/') {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+    }
+    if (url.origin === origin && auth && [loginRoute, logoutRoute].includes(url.pathname)) {
+      traffic.push([request.method(), url.pathname])
+      return auth(route, request, url.pathname)
     }
     if (url.origin === origin && url.pathname === productsRoute) {
       traffic.push([request.method(), url.pathname])
@@ -445,6 +451,7 @@ test('会话失效后忽略已经在途的读回成功响应', async t => {
     },
   })
   await page.getByText(/会话已失效/).waitFor()
+  await button('登录').waitFor()
   const response = page.waitForResponse(read => read.url() === origin + task)
   pendingRead.resolve()
   await response
@@ -491,7 +498,8 @@ for (const [label, response, message] of [
       stored, list: route => route.fulfill(response),
       reply: route => route.abort(),
     })
-    await page.getByRole('alert').filter({ hasText: message }).waitFor()
+    await page.getByText(new RegExp(message)).waitFor()
+    if (label === '会话失效') await button('登录').waitFor()
     assert.doesNotMatch(await page.locator('body').innerText(), /验证产品|Catalog 核准产品|检查示例配置/)
     assert.equal(await button('提交验证').count(), 0)
     assert.deepEqual(traffic, [['GET', productsRoute]])
@@ -551,4 +559,169 @@ test('旧会话迟到的列表响应不可覆盖恢复后新会话的结果', as
   await finishedOld
   assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
   assert.deepEqual(traffic, [['GET', productsRoute], ['GET', productsRoute]])
+})
+
+
+const fixtureCookie = 'agentflow_user=login-fixture; Path=/; Secure; HttpOnly; SameSite=Lax'
+const clearedCookie = 'agentflow_user=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax'
+const sessionRequired = { status: 401, json: { code: 'authentication_required' } }
+
+async function visibleAfterLogin(route, request) {
+  const cookie = await request.headerValue('cookie')
+  return cookie?.includes('agentflow_user=login-fixture')
+    ? route.fulfill({ json: { products: [visibleProduct] } })
+    : route.fulfill(sessionRequired)
+}
+
+async function fillLogin(page) {
+  await page.getByLabel('登录名', { exact: true }).fill('sample-user')
+  await page.getByLabel('密码', { exact: true }).fill('fixture-password')
+}
+
+test('本站登录核准 Cookie 后仅回查原单，退出需再次核对会话', async t => {
+  const stored = { key: 'original-key', id: record.id }
+  const { page, button, traffic } = await open(t, {
+    stored, list: visibleAfterLogin, width: 320,
+    reply: (route, request, path) => route.fulfill(path === task
+      ? { json: record }
+      : { status: 409, json: { code: 'repository_unconfigured' } }),
+    auth: async (route, request, path) => {
+      assert.equal(request.method(), 'POST')
+      assert.equal(await request.headerValue('origin'), origin)
+      if (path === loginRoute) {
+        assert.deepEqual(request.postDataJSON(), { login: 'sample-user', password: 'fixture-password' })
+        return route.fulfill({ json: { user: { internal: '内部会话正文' } }, headers: { 'set-cookie': fixtureCookie } })
+      }
+      assert.equal(request.postData(), null)
+      return route.fulfill({ status: 204, headers: { 'set-cookie': clearedCookie } })
+    },
+  })
+  await fillLogin(page)
+  assert.equal(await page.locator('main').evaluate(el => el.scrollWidth > el.clientWidth), false)
+  await button('登录').evaluate(element => { element.click(); element.click() })
+  await button('查看详情，检查示例配置').waitFor()
+  await page.getByText(visibleProduct.name, { exact: true }).waitFor()
+  assert.equal(await page.getByText('内部会话正文').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.equal(await page.evaluate(() => document.cookie.includes('agentflow_user')), false)
+  await button('退出登录').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  const storedValues = await page.evaluate(() => JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)]))
+  assert.doesNotMatch(storedValues, /fixture-password|sample-user|login-fixture/)
+  assert.deepEqual(taskRequests(traffic), [['GET', task]])
+  assert.deepEqual(traffic.filter(([method]) => method === 'POST'), [['POST', loginRoute], ['POST', logoutRoute]])
+  assert.equal(traffic.filter(([, path]) => path === productsRoute).length, 3)
+})
+
+test('登录错误和原生成功但 Catalog 仍拒绝时都留在本站', async t => {
+  let attempts = 0
+  const { page, button, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    reply: route => route.abort(),
+    auth: (route, request, path) => {
+      assert.equal(path, loginRoute)
+      attempts++
+      const status = [401, 429, 302, 200][attempts - 1]
+      return route.fulfill({
+        status, body: 'https://internal.invalid',
+        ...(status === 302 ? { headers: { location: 'https://internal.invalid' } } : {}),
+      })
+    },
+  })
+  for (const message of [/登录名或密码不正确/, /尝试次数过多/, /登录暂不可用/, /会话已失效/]) {
+    await fillLogin(page)
+    await button('登录').click()
+    await page.getByText(message).waitFor()
+    assert.equal(await page.getByLabel('密码', { exact: true }).inputValue(), '')
+    assert.equal(await button('提交验证').count(), 0)
+  }
+  assert.doesNotMatch(await page.locator('body').innerText(), /internal.invalid/)
+  assert.deepEqual(taskRequests(traffic), [])
+  assert.equal(attempts, 4)
+})
+
+test('重新登录保留无 ID 的待核原键，恢复须由用户发起', async t => {
+  const stored = { key: 'original-key' }
+  const { page, button, traffic } = await open(t, {
+    stored, list: visibleAfterLogin,
+    auth: route => route.fulfill({ status: 200, headers: { 'set-cookie': fixtureCookie } }),
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      assert.equal(request.headers()['idempotency-key'], stored.key)
+      assert.deepEqual(request.postDataJSON(), { mode: 'recover' })
+      return route.fulfill({ json: record })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  assert.deepEqual(taskRequests(traffic), [])
+  assert.equal(await button('提交验证').isDisabled(), true)
+  await button('核对原单').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+})
+
+test('退出响应成功但会话仍有效时不显示已退出，须显式重试', async t => {
+  let exits = 0
+  const { page, button, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    reply: route => route.fulfill({ json: settings }),
+    auth: (route, request, path) => {
+      if (path === loginRoute) return route.fulfill({ status: 200, headers: { 'set-cookie': fixtureCookie } })
+      exits++
+      return route.fulfill({ status: 200, ...(exits === 2 ? { headers: { 'set-cookie': clearedCookie } } : {}) })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await button('退出登录').click()
+  await page.getByText('暂无法确认退出，请重试。').waitFor()
+  assert.equal(await page.getByText(visibleProduct.name, { exact: true }).count(), 0)
+  assert.equal(await button('登录').count(), 0)
+  assert.equal(exits, 1)
+  await button('重试退出').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  assert.equal(exits, 2)
+  assert.deepEqual(taskRequests(traffic), [])
+})
+
+
+test('退出期间迟到的提交回执不覆盖重新登录后的待核原键', async t => {
+  const writing = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  t.after(finish.resolve)
+  const { page, button, input, traffic } = await open(t, {
+    list: visibleAfterLogin,
+    auth: (route, request, path) => route.fulfill({
+      status: 200, headers: { 'set-cookie': path === loginRoute ? fixtureCookie : clearedCookie },
+    }),
+    reply: async (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(path, submit)
+      writing.resolve(request.headers()['idempotency-key'])
+      await finish.promise
+      return route.fulfill({ status: 201, json: record })
+    },
+  })
+  await fillLogin(page)
+  await button('登录').click()
+  await input.fill(record.description)
+  await button('提交验证').click()
+  const key = await writing.promise
+  await button('退出登录').click()
+  await page.getByText('已退出登录。', { exact: true }).waitFor()
+  await fillLogin(page)
+  await button('登录').click()
+  await button('核对原单').waitFor()
+  const receipt = page.waitForResponse(response => response.url() === origin + submit)
+  finish.resolve()
+  await receipt
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  assert.deepEqual(await savedSubmission(page), { key })
+  assert.deepEqual(taskRequests(traffic), [['POST', submit]])
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
 })
