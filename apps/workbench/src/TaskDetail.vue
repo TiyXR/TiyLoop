@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ElDrawer } from 'element-plus'
 import { Check, Paperclip, X } from '@lucide/vue'
 import { label, needsAction, ready, type Task } from './demo'
+import { siteStep } from './site-preview'
 
-defineProps<{ task: Task | null }>()
+const props = defineProps<{ task: Task | null }>()
+const step = computed(() => props.task && siteStep(props.task))
 defineEmits<{ close: []; action: [task: Task] }>()
 </script>
 
@@ -16,13 +19,15 @@ defineEmits<{ close: []; action: [task: Task] }>()
     </template>
     <article v-if="task">
       <p class="detail-path">{{ task.product.name }} / {{ task.project?.name ?? '维护线 ' + task.line?.code }}</p>
-      <p v-if="task.startVersion" class="detail-path">开发起点 {{ task.startVersion }}</p>
+      <p v-if="task.startVersion" class="detail-path">{{ task.project ? '调查时版本' : '开发起点' }} {{ task.startVersion }}</p>
       <h2>{{ task.text }}</h2>
       <div :class="['result', task.state]" aria-live="polite">
         <strong>{{ label(task) }}</strong>
         <p v-if="task.state === 'needsMachine'">请选择出现问题的机器，方便按原步骤复现。</p>
         <p v-else-if="task.result">{{ task.result }}</p>
-        <button v-if="ready(task)" class="primary" @click="$emit('action', task)">去发布</button>
+        <p v-else-if="step">{{ step.hint }}<template v-if="step.kind === 'update'">，仅更新{{ task.project?.name }}</template>。</p>
+        <button v-if="step" class="primary" :disabled="step.kind === 'wait'" @click="$emit('action', task)">{{ step.text }}</button>
+        <button v-else-if="ready(task)" class="primary" @click="$emit('action', task)">去发布</button>
         <button v-else-if="needsAction(task)" class="primary" @click="$emit('action', task)">
           {{ task.state === 'failed' ? '重新处理' : '选择机器' }}
         </button>

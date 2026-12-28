@@ -1,4 +1,4 @@
-import { ready, type Line, type Product, type Project, type Task, type Version } from './demo'
+import { ready, type Line, type Product, type Project, type Release, type Task, type Version } from './demo'
 import { compareNumbers, currentRelease, lineFor } from './maintenance'
 
 export function edition(version: Version) {
@@ -14,12 +14,15 @@ export function nextVersion(product: Product, line: Line): Version {
 }
 
 export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[]) {
-  if (!product.lines.includes(line) || line.publishing || !selected.length) return false
   const changes = tasks
     .filter(t => t.product === product && t.line === line && ready(t) && selected.includes(t.id))
     .map(t => ({ taskId: t.id, title: t.text }))
   if (changes.length !== selected.length) return false
+  return publishChanges(product, line, changes)
+}
 
+export function publishChanges(product: Product, line: Line, changes: Release['changes'], published?: (version: Version) => void) {
+  if (!product.lines.includes(line) || line.publishing || !changes.length) return false
   // Freeze the chosen items. A different feature finishing cannot enter this release.
   const snapshot = { version: nextVersion(product, line), changes }
   line.publishing = snapshot
@@ -27,6 +30,7 @@ export function previewRelease(product: Product, line: Line, tasks: Task[], sele
     product.releases.push(snapshot)
     product.releases.sort((a, b) => compareNumbers(b.version, a.version))
     line.publishing = undefined
+    published?.(snapshot.version)
   }, 1500)
   return true
 }
@@ -41,7 +45,7 @@ export function updateBlock(site: Project, version: Version) {
   return ''
 }
 
-export function previewUpdate(product: Product, version: Version, selected: string[]) {
+export function previewUpdate(product: Product, version: Version, selected: string[], installed?: () => void) {
   const line = lineFor(product, version)
   if (!line || line.publishing || product.updating || !selected.length) return
   if (!product.releases.some(r => r.version === version)) return
@@ -53,5 +57,7 @@ export function previewUpdate(product: Product, version: Version, selected: stri
   window.setTimeout(() => {
     for (const project of sites) project.installations.unshift(version)
     product.updating = undefined
+    installed?.()
   }, 1600)
+  return true
 }

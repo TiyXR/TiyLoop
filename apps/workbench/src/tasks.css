@@ -85,6 +85,7 @@ svg.state-icon { width: 19px; height: 19px; stroke-width: 2; }
 .state-label { font-size: 13px; white-space: nowrap; }
 .working .state-icon, .working .state-label { color: var(--info); }
 .needsMachine .state-icon { color: var(--orange); }
+.needsPatch .state-icon, .needsUpdate .state-icon { color: var(--highlight); }
 .failed .state-icon { color: var(--danger); }
 .done .state-icon { color: var(--good); }
 .done .state-label { color: var(--muted); }

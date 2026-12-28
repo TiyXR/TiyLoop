@@ -1,5 +1,5 @@
 import { reactive, ref } from 'vue'
-import { currentRelease } from './maintenance'
+import { currentRelease, lineFor } from './maintenance'
 
 export type MaintenanceLine = `${number}.${number}.${number}`
 export type Version = `${MaintenanceLine}.${number}`
@@ -71,7 +71,7 @@ export const products = reactive<Product[]>([
   },
 ])
 
-export type State = 'needsMachine' | 'failed' | 'working' | 'done'
+export type State = 'needsMachine' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'done'
 export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
 export type Draft = { text: string; conditions: string[]; attachments: string[] }
 
@@ -84,12 +84,18 @@ export interface Task extends Draft {
   state: State
   time: string
   machine?: string
+  localFix?: string
+  fix?: { base: Version; summary: string; version?: Version }
   progress: string[]
   result?: string
 }
 
+export function isDelivery(task: Task) {
+  return task.state === 'needsPatch' || task.state === 'needsUpdate'
+}
+
 export function needsAction(task: Task) {
-  return task.state === 'needsMachine' || task.state === 'failed'
+  return task.state === 'needsMachine' || task.state === 'failed' || isDelivery(task)
 }
 
 export function subject(task: Task) {
@@ -116,6 +122,8 @@ export function label(task: Task) {
     return version ? '已发布 ' + version : '待发布'
   }
   if (task.state === 'needsMachine') return '待补充'
+  if (task.state === 'needsPatch') return '待发布补丁'
+  if (task.state === 'needsUpdate') return '待现场复测'
   if (task.state === 'failed') return '未解决'
   return task.progress.at(-1) ?? '处理中'
 }
@@ -134,11 +142,12 @@ function samples(): Task[] {
   const base = { ...emptyDraft(), product: warehouse, project: hangzhou }
   return [
     { ...base, id: 1, text: '出库单打印时出现空白页', time: '10:42', state: 'needsMachine',
-      progress: ['已收到问题'], attachments: ['打印预览.png'] },
+      progress: ['已收到问题'], attachments: ['打印预览.png'], localFix: '已调整本机打印设置' },
     { ...base, id: 2, text: '扫码入库后，库存数量没有更新', time: '10:16', state: 'working',
       machine: '二号工作台', progress: ['已核对现场版本', '正在复现'] },
-    { ...base, id: 3, text: '批量导出盘点表时软件闪退', time: '09:35', state: 'working',
-      machine: '一号工作台', progress: ['已复现导出异常', '正在修复'] },
+    { ...base, id: 3, text: '批量导出盘点表时软件闪退', time: '09:35', state: 'needsPatch',
+      machine: '一号工作台', startVersion: '2.6.1.1', fix: { base: '2.6.1.1', summary: '修复批量导出盘点表时的闪退' },
+      progress: ['已核对现场版本 2.6.1.1', '已复现导出异常', '已修复闪退', '评审与测试通过'] },
     { ...base, id: 4, text: '库存明细中缺少批次号', time: '昨天', state: 'done',
       progress: ['已找回批次字段', '已核对库存明细'], result: '库存明细已显示批次号，抽查的 5 条记录与入库单一致。' },
     { ...base, id: 5, text: '退货单无法保存', time: '昨天', state: 'done',
@@ -147,6 +156,9 @@ function samples(): Task[] {
       progress: ['已修复重复计数', '已复测连续扫码'], result: '连续扫描同一条码，库存只增加一次。' },
     { ...base, id: 7, text: '拣货单上的库位顺序不正确', project: ningbo, time: '09:12',
       state: 'failed', machine: '出库工作台', progress: ['已更新排序规则'], result: '现场复测时，跨区域的库位仍然排在一起。' },
+    { ...base, id: 13, text: '库存明细看不到批次号', project: ningbo, time: '昨天', state: 'needsUpdate',
+      machine: '出库工作台', startVersion: '2.6.1.0', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
+      progress: ['已核对现场版本 2.6.1.0', '已有补丁 2.6.1.1 包含修复'] },
     { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'working', time: '昨天',
       progress: ['已确认分组方式', '正在开发'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
@@ -160,6 +172,48 @@ function samples(): Task[] {
   ]
 }
 
+export function retest(task: Task, version: Version) {
+  task.state = 'working'
+  task.progress.push('正在原机复测')
+  window.setTimeout(() => {
+    const site = task.project
+    if (!site || !task.machine || !site.machines.includes(task.machine) ||
+        site.installations[0] !== version || task.product.updating?.sites.includes(site.name)) {
+      task.state = 'failed'
+      task.result = '现场版本或机器发生变化，未能确认复测结果。'
+      return
+    }
+    task.state = 'done'
+    task.progress.push('原机复测通过')
+    task.result = (task.localFix ? task.localFix + '，无需发版。' : '') + version + ' 已生效，按原步骤复测通过。'
+  }, 1400)
+}
+
+export function investigate(task: Task) {
+  const site = task.project!
+  const version = site.installations[0]
+  task.state = 'working'
+  task.startVersion = version
+  task.machine ??= site.machines[0]
+  task.progress.push('正在调查')
+  if (task.localFix) {
+    window.setTimeout(() => {
+      task.progress.push(task.localFix!)
+      retest(task, version)
+    }, 3500)
+    return
+  }
+  // New issues simulate a code fix. Keep the site report out of product release notes.
+  const base = currentRelease(task.product, lineFor(task.product, version))!.version
+  task.fix = { base, summary: task.fix?.summary ?? '修复现场反馈的运行异常' }
+  window.setTimeout(() => task.progress.push('已核对现场版本 ' + version, '正在修复'), 3500)
+  window.setTimeout(() => task.progress.push('正在评审和测试'), 5200)
+  window.setTimeout(() => {
+    task.state = 'needsPatch'
+    task.progress.push('评审与测试通过')
+  }, 7000)
+}
+
 // The design preview never sends requests. Only new submissions and explicit
 // continuations advance, so static examples stay available for comparison.
 export function usePreview() {
@@ -168,17 +222,15 @@ export function usePreview() {
   const drafts = new Map<string, Draft>()
 
   function advance(task: Task) {
-    if (task.project) {
-      window.setTimeout(() => task.progress.push('正在复测'), 3500)
-    } else {
-      window.setTimeout(() => task.progress.push('正在开发'), 1400)
-      window.setTimeout(() => task.progress.push('正在评审'), 3400)
-      window.setTimeout(() => task.progress.push('正在测试'), 5200)
-    }
+    if (task.project) return investigate(task)
+    task.progress.push('正在分析')
+    window.setTimeout(() => task.progress.push('正在开发'), 1400)
+    window.setTimeout(() => task.progress.push('正在评审'), 3400)
+    window.setTimeout(() => task.progress.push('正在测试'), 5200)
     window.setTimeout(() => {
       task.state = 'done'
-      task.progress.push(task.project ? '原机复测通过' : '评审与测试通过')
-      task.result = task.project ? '已按原步骤复测，问题未再出现。' : '功能已完成，评审和测试均已通过。'
+      task.progress.push('评审与测试通过')
+      task.result = '功能已完成，评审和测试均已通过。'
     }, 7000)
   }
 
@@ -188,14 +240,14 @@ export function usePreview() {
       id: nextId++, product, project, line: project ? undefined : line, state: 'working', time: '刚刚',
       startVersion: !project && line ? currentRelease(product, line)?.version ?? line.base : undefined,
       text: draft.text.trim(), conditions: draft.conditions.map(c => c.trim()).filter(Boolean),
-      attachments: [...draft.attachments], progress: [project ? '正在调查' : '正在分析'],
+      attachments: [...draft.attachments], progress: [],
     }
     tasks.value.unshift(task)
     advance(tasks.value[0])
   }
 
   function resume(task: Task, machine?: string) {
-    if (!needsAction(task)) return
+    if (task.state !== 'needsMachine' && task.state !== 'failed') return
     if (task.state === 'needsMachine') {
       if (!machine || !task.project?.machines.includes(machine)) return
       task.machine = machine
@@ -206,10 +258,10 @@ export function usePreview() {
     }
     task.state = 'working'
     task.time = '刚刚'
-    task.progress.push('正在调查')
     tasks.value.splice(tasks.value.findIndex(t => t.id === task.id), 1)
     tasks.value.unshift(task)
-    advance(task)
+    if (task.fix?.version) task.state = 'needsUpdate'
+    else advance(task)
   }
 
   return { tasks, drafts, submit, resume }

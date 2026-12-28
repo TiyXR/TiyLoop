@@ -4,6 +4,7 @@ import { open } from './preview.mjs'
 
 test('单击提交，列表只出现一次，处理经过须主动打开', async t => {
   const { page, button, box, row } = await open(t)
+  await page.clock.install()
   const title = '采购单导出后缺少数量'
   const body = '在明细页选择导出时出现'
   await button('开始处理').click()
@@ -28,7 +29,9 @@ test('单击提交，列表只出现一次，处理经过须主动打开', async
   assert.deepEqual(await details.locator('ol li').allTextContents(), ['显示全部行', '保留数量'])
   await page.keyboard.press('Escape')
   await details.waitFor({ state: 'hidden' })
-  await row(title).getByText('已解决').waitFor({ timeout: 9000 })
+  await page.clock.fastForward(7100)
+  await row(title).getByRole('button', { name: '发布补丁 2.6.1.2' }).waitFor()
+  assert.equal(await row(title).getByText('已解决').count(), 0)
   assert.equal(await page.getByRole('dialog').count(), 0)
 })
 

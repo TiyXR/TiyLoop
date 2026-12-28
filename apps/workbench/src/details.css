@@ -27,6 +27,7 @@
 .result.failed strong { color: var(--danger); }
 .result.working strong { color: var(--info); }
 .result.needsMachine strong { color: var(--warning); }
+.result.needsPatch strong, .result.needsUpdate strong { color: var(--highlight); }
 .task-detail ol { padding-left: 18px; }
 .filename, .timeline li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
 .filename svg { color: var(--muted); }

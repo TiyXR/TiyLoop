@@ -9,8 +9,9 @@ import TaskDetail from './TaskDetail.vue'
 import BusinessList from './BusinessList.vue'
 import LinePicker from './LinePicker.vue'
 import Versions from './Versions.vue'
-import { draftKey, needsAction, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
+import { draftKey, isDelivery, needsAction, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
 import { currentRelease } from './maintenance'
+import { performSiteAction } from './site-preview'
 
 const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
@@ -163,6 +164,11 @@ function create(draft: Draft) {
 }
 
 function action(task: Task) {
+  if (isDelivery(task)) {
+    performSiteAction(task)
+    if (page.value === 'inbox') notice.value = task
+    return
+  }
   detail.value = null
   if (ready(task) && task.line) {
     product.value = task.product
@@ -256,8 +262,8 @@ function afterResume(task: Task) {
                 @keydown.esc="visit('tasks')">
               <button aria-label="关闭搜索" class="icon-btn" @click="visit('tasks')"><X /></button>
             </div>
-            <p v-if="notice" class="notice" role="status">
-              {{ notice.state === 'done' ? '已解决' : '已继续处理' }}「{{ subject(notice) }}」
+            <p v-if="notice && !needsAction(notice)" class="notice" role="status">
+              {{ notice.state === 'done' ? '已解决' : notice.progress.at(-1) }}「{{ subject(notice) }}」
               <button class="text-link" @click="detail = notice">查看详情</button>
             </p>
             <Tasks ref="list" :tasks="visible" :inbox="page === 'inbox'" :platform="!product" :project="!!project"

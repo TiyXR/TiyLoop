@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Search, X } from '@lucide/vue'
+import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Package, PackageCheck, Search, X } from '@lucide/vue'
 import { label, needsAction, publishing, ready, releasedIn, subject, type Task } from './demo'
+import { siteStep } from './site-preview'
 
 const props = defineProps<{
   tasks: Task[]
@@ -24,8 +25,11 @@ const groups = computed(() => props.features ? [
   { key: 'run', name: '处理中', items: props.tasks.filter(t => t.state === 'working') },
   { key: 'done', name: props.project ? '已解决' : '已完成', items: props.tasks.filter(t => t.state === 'done') },
 ])
-const items = computed(() => groups.value.find(g => g.key === tab.value)!.items)
-const icons = { needsMachine: CircleAlert, failed: CircleX, working: CircleDashed, done: CircleCheck }
+const items = computed(() => groups.value.find(g => g.key === tab.value)!.items.map(task => {
+  const step = siteStep(task)
+  return { task, step, subtitle: [rowScope(task), step?.hint].filter(Boolean).join(' · ') }
+}))
+const icons = { needsMachine: CircleAlert, needsPatch: Package, needsUpdate: PackageCheck, failed: CircleX, working: CircleDashed, done: CircleCheck }
 const rowScope = (task: Task) => {
   if (props.project || props.features) return ''
   const target = task.project?.name ?? '维护线 ' + task.line?.code
@@ -34,6 +38,10 @@ const rowScope = (task: Task) => {
 
 function reset() {
   tab.value = 'all'
+}
+// A completed click can remove a row from the inbox or expose its details link.
+function ignoreRepeatedClick(event: MouseEvent) {
+  if (event.detail > 1) event.stopPropagation()
 }
 watch(() => props.query, reset)
 defineExpose({ reset })
@@ -52,16 +60,19 @@ defineExpose({ reset })
         <span v-if="['ask', 'ready'].includes(group.key) && group.items.length" class="counter">{{ group.items.length }}</span>
       </button>
     </div>
-    <ul v-if="items.length" class="rows">
-      <li v-for="task in items" :key="task.id" :class="['task-row', task.state]">
+    <ul v-if="items.length" class="rows" @click.capture="ignoreRepeatedClick">
+      <li v-for="{ task, step, subtitle } in items" :key="task.id" :class="['task-row', task.state]">
         <button class="task-name" :aria-label="'查看详情，' + subject(task)" @click="emit('detail', task)">
           <component :is="publishing(task) ? CircleDashed : icons[task.state]" class="state-icon" />
           <span class="row-content">
             <span class="title">{{ subject(task) }}</span>
-            <span v-if="rowScope(task)" class="row-sub">{{ rowScope(task) }}</span>
+            <span v-if="subtitle" class="row-sub">{{ subtitle }}</span>
           </span>
         </button>
-        <button v-if="ready(task)" class="inline-action release-link" @click="emit('action', task)">
+        <button v-if="step" class="inline-action release-link" :disabled="step.kind === 'wait'" @click="emit('action', task)">
+          {{ step.text }}<ArrowRight />
+        </button>
+        <button v-else-if="ready(task)" class="inline-action release-link" @click="emit('action', task)">
           去发布<ArrowRight />
         </button>
         <button v-else-if="needsAction(task)" class="inline-action" @click="emit('action', task)">
