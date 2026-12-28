@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { ArrowUp, Check, ListChecks, Paperclip, Plus, X } from '@lucide/vue'
+import { emptyDraft, type Draft } from './demo'
+
+const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft> }>()
+const emit = defineEmits<{ submit: [value: Draft] }>()
+const draft = ref(props.drafts.get(props.draftId) ?? emptyDraft())
+const picker = ref<HTMLInputElement>()
+const fields = ref<HTMLInputElement[]>([])
+const input = ref<HTMLTextAreaElement>()
+const form = ref<HTMLFormElement>()
+const submittedHeight = ref(0)
+let reset: number | undefined
+onUnmounted(() => window.clearTimeout(reset))
+const invalid = ref(false)
+const hint = computed(() => props.project
+  ? '描述遇到的问题，例如「更新后无法打印出库单」'
+  : '描述想实现的功能，例如「报表可以按月份导出」')
+
+watch(draft, value => {
+  if (value.text.trim()) invalid.value = false
+  props.drafts.set(props.draftId, value)
+}, { deep: true, immediate: true, flush: 'sync' })
+
+function attach() {
+  const files = picker.value?.files
+  if (!files || !picker.value) return
+  const names = Array.from(files, file => file.name)
+  draft.value.attachments = [...new Set([...draft.value.attachments, ...names])]
+  picker.value.value = ''
+}
+
+async function addCondition() {
+  draft.value.conditions.push('')
+  await nextTick()
+  fields.value.at(-1)?.focus()
+}
+
+function submit() {
+  if (submittedHeight.value) return
+  if (!draft.value.text.trim()) {
+    invalid.value = true
+    input.value?.focus()
+    return
+  }
+  // Hold the button in place while the extra fields collapse. A second
+  // pointer click must not hit the task row that moves up underneath it.
+  submittedHeight.value = form.value!.offsetHeight
+  reset = window.setTimeout(() => { submittedHeight.value = 0 }, 850)
+  emit('submit', draft.value)
+  draft.value = emptyDraft()
+  input.value?.focus()
+}
+</script>
+
+<template>
+  <form ref="form" class="composer" :style="{ minHeight: submittedHeight + 'px' }" @submit.prevent="submit">
+    <textarea ref="input" v-model="draft.text" rows="2" :aria-label="project ? '描述问题' : '描述需求'"
+      :aria-invalid="invalid" :placeholder="hint" @keydown.ctrl.enter.prevent="submit"
+      @keydown.meta.enter.prevent="submit" />
+    <p v-if="invalid" class="validation" role="alert">{{ project ? '请先描述遇到的问题' : '请先描述想实现的功能' }}</p>
+    <div v-if="draft.conditions.length" class="conditions">
+      <div v-for="(_, i) in draft.conditions" :key="i" class="condition">
+        <span>{{ i + 1 }}.</span>
+        <input ref="fields" v-model="draft.conditions[i]" :aria-label="'完成条件 ' + (i + 1)"
+          placeholder="怎样算完成？" @keydown.enter.exact.prevent="addCondition">
+        <button type="button" class="icon-btn" :aria-label="'移除完成条件 ' + (i + 1)" @click="draft.conditions.splice(i, 1)"><X /></button>
+      </div>
+    </div>
+    <ul v-if="draft.attachments.length" class="attachments">
+      <li v-for="(file, index) in draft.attachments" :key="file">
+        <span>{{ file }}</span>
+        <button type="button" :aria-label="'移除附件 ' + file" @click="draft.attachments.splice(index, 1)"><X /></button>
+      </li>
+    </ul>
+    <div class="composer-actions">
+      <input ref="picker" type="file" multiple hidden @change="attach">
+      <button type="button" class="soft-btn" aria-label="添加附件" @click="picker?.click()">
+        <Paperclip /><span>添加附件</span>
+      </button>
+      <button type="button" class="soft-btn" @click="addCondition">
+        <Plus v-if="draft.conditions.length"/><ListChecks v-else />{{ draft.conditions.length ? '再加一条' : '完成条件' }}
+      </button>
+      <button class="primary" type="submit" :disabled="!!submittedHeight">
+        <template v-if="submittedHeight">已提交<Check /></template>
+        <template v-else>开始处理<ArrowUp /></template>
+      </button>
+    </div>
+  </form>
+</template>
