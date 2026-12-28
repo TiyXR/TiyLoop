@@ -39,6 +39,8 @@
 			header_up Host {hostport}
 			import strip_browser_identity
 
+			header_up -X-TiyLoop-Expected-Actor
+
 			@nativeOk status 200
 			handle_response @nativeOk {
 				route {
@@ -68,8 +70,44 @@
 		reverse_proxy {$TIYLOOP_ENTRY_CATALOG} {
 			import strip_browser_identity
 
+			header_up -X-TiyLoop-Expected-Actor
+
 			@catalogRedirect status 3xx
 			handle_response @catalogRedirect {
+				respond `{"code":"catalog_unavailable"}` 503
+			}
+		}
+	}
+
+	# An unconfigured upstream stays outside the public allowlist.
+	@task expression `{env.TIYLOOP_ENTRY_TASK} != '' && {env.TIYLOOP_ENTRY_PRODUCT_ID}.matches('^[A-Za-z0-9_-]+$') && (({http.request.method} == 'GET' && {http.request.uri}.matches('^/api/task/v1/tasks/[A-Za-z0-9_-]{1,128}$')) || ({http.request.method} == 'POST' && {http.request.uri} == '/api/task/v1/products/' + {env.TIYLOOP_ENTRY_PRODUCT_ID} + '/requirements'))`
+	handle @task {
+		@foreignTask expression `{http.request.header.Origin} != {env.TIYLOOP_ENTRY_SITE} && ({http.request.method} == 'POST' || {http.request.header.Origin} != '')`
+		respond @foreignTask `{"code":"cross_origin_forbidden"}` 403
+
+		reverse_proxy {$TIYLOOP_ENTRY_TASK:127.0.0.1:1} {
+			header_up Host {hostport}
+			import strip_browser_identity
+			# Keep X-TiyLoop-Expected-Actor intact for Task's own session comparison.
+			@taskRedirect status 3xx
+			handle_response @taskRedirect {
+				respond `{"code":"task_unavailable"}` 503
+			}
+		}
+	}
+
+	@enrollment expression `{env.TIYLOOP_ENTRY_ENROLLMENT} != '' && {env.TIYLOOP_ENTRY_PRODUCT_ID}.matches('^[A-Za-z0-9_-]+$') && {http.request.method} in ['GET', 'POST'] && {http.request.uri} == '/api/catalog/v1/products/' + {env.TIYLOOP_ENTRY_PRODUCT_ID} + '/enrollment'`
+	handle @enrollment {
+		@foreignEnrollment expression `{http.request.header.Origin} != {env.TIYLOOP_ENTRY_SITE} && ({http.request.method} == 'POST' || {http.request.header.Origin} != '')`
+		respond @foreignEnrollment `{"code":"origin_forbidden"}` 403
+
+		reverse_proxy {$TIYLOOP_ENTRY_ENROLLMENT:127.0.0.1:1} {
+			header_up Host {hostport}
+			import strip_browser_identity
+			header_up -X-TiyLoop-Expected-Actor
+
+			@enrollmentRedirect status 3xx
+			handle_response @enrollmentRedirect {
 				respond `{"code":"catalog_unavailable"}` 503
 			}
 		}
@@ -81,6 +119,12 @@
 
 	handle_errors {
 		header Cache-Control "no-store"
+		handle @task {
+			respond `{"code":"task_unavailable"}` 503
+		}
+		handle @enrollment {
+			respond `{"code":"catalog_unavailable"}` 503
+		}
 		handle @catalog {
 			respond `{"code":"catalog_unavailable"}` 503
 		}
