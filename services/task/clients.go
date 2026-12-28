@@ -46,29 +46,7 @@ type backendStatus int
 func (s backendStatus) Error() string { return fmt.Sprintf("backend HTTP status %d", s) }
 
 func (c *Client) request(ctx context.Context, authorize Delegation, method, path string, body, output any, expected int) error {
-	if c == nil || authorize == nil {
-		return errors.New("backend unavailable")
-	}
-	var input io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		input = bytes.NewReader(encoded)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base.ResolveReference(&url.URL{Path: path}).String(), input)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if err := authorize(req); err != nil {
-		return err
-	}
-	resp, err := c.http.Do(req)
+	resp, err := c.send(ctx, authorize, method, path, body)
 	if err != nil {
 		return err
 	}
@@ -76,7 +54,37 @@ func (c *Client) request(ctx context.Context, authorize Delegation, method, path
 	if resp.StatusCode != expected {
 		return backendStatus(resp.StatusCode)
 	}
-	payload, err := io.ReadAll(io.LimitReader(resp.Body, responseLimit+1))
+	return readBackendJSON(resp.Body, output)
+}
+
+func (c *Client) send(ctx context.Context, authorize Delegation, method, path string, body any) (*http.Response, error) {
+	if c == nil || authorize == nil {
+		return nil, errors.New("backend unavailable")
+	}
+	var input io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		input = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base.ResolveReference(&url.URL{Path: path}).String(), input)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if err := authorize(req); err != nil {
+		return nil, err
+	}
+	return c.http.Do(req)
+}
+
+func readBackendJSON(body io.Reader, output any) error {
+	payload, err := io.ReadAll(io.LimitReader(body, responseLimit+1))
 	if err != nil {
 		return err
 	}
