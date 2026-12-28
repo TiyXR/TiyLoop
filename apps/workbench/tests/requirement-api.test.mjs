@@ -38,11 +38,12 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attributes = scope, list, reply, auth, cookies = [] } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
+  session.setDefaultTimeout(4000)
+  if (cookies.length) await session.addCookies(cookies)
   const page = await session.newPage()
-  page.setDefaultTimeout(4000)
   if (stored || legacyRaw !== undefined) {
     await page.addInitScript(({ key, stored, legacyKey, legacyRaw }) => {
       if (stored && sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
@@ -54,8 +55,10 @@ async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attribu
   const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${attributes}`)
   const traffic = []
   const unexpected = []
-  page.on('pageerror', error => unexpected.push(error.message))
-  await page.route('**/*', async route => {
+  const observe = tab => tab.on('pageerror', error => unexpected.push(error.message))
+  observe(page)
+  session.on('page', observe)
+  await session.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin === origin && url.pathname === '/') {
@@ -82,7 +85,7 @@ async function open(t, { mode = 'live', width = 1200, stored, legacyRaw, attribu
   })
   await page.goto(origin)
   return {
-    page, traffic, button: name => page.getByRole('button', { name, exact: true }),
+    page, session, traffic, button: name => page.getByRole('button', { name, exact: true }),
     input: page.getByRole('textbox', { name: '描述需求' }),
   }
 }
@@ -94,6 +97,7 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
     width: 320,
     reply: async (route, request, path) => {
       if (path === catalog) return route.fulfill({ json: settings })
+      assert.equal(request.headers()['x-tiyloop-expected-actor'], actorA)
       if (path === task) return route.fulfill({ json: result })
       assert.equal(request.method(), 'POST')
       key = request.headers()['idempotency-key']
@@ -340,6 +344,7 @@ test('只有明确继续才提交恢复动作，保持原键并拒收其他业�
         return route.fulfill({ status: 201, json: record })
       }
       assert.equal(request.headers()['idempotency-key'], key)
+      assert.equal(request.headers()['x-tiyloop-expected-actor'], actorA)
       assert.deepEqual(request.postDataJSON(), { mode: 'recover', continueIfUnsent: true })
       continued++
       if (continued === 1) {
@@ -899,4 +904,128 @@ test('当前账号已有原单时保留其索引及旧槽', async t => {
   assert.deepEqual(await savedSubmission(page), stored)
   assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
   assert.deepEqual(taskRequests(traffic), [['GET', task]])
+})
+
+const expectedActorHeader = 'x-tiyloop-expected-actor'
+const namesByActor = {
+  [actorA]: '账号 A 获准产品',
+  [actorB]: '账号 B 获准产品',
+}
+const cookieFor = actor => 'agentflow_user=actor-' + actor + '; Path=/; Secure; HttpOnly; SameSite=Lax'
+
+async function crossTab(t, { stored, legacyRaw } = {}) {
+  const requests = []
+  const accepted = []
+  const ui = await open(t, {
+    stored, legacyRaw,
+    cookies: [{ name: 'agentflow_user', value: 'actor-' + actorA, url: origin, httpOnly: true, secure: true }],
+    list: async (route, request) => {
+      assert.equal(await request.headerValue(expectedActorHeader), null)
+      const actor = (await request.headerValue('cookie'))?.match(/agentflow_user=actor-([0-9]+)/)?.[1]
+      return route.fulfill(actor ? { json: visible([{ ...visibleProduct, name: namesByActor[actor] }], actor) } : sessionRequired)
+    },
+    auth: (route, request, path) => route.fulfill({
+      status: 204,
+      headers: { 'set-cookie': path === logoutRoute ? clearedCookie : cookieFor(actorB) },
+    }),
+    reply: async (route, request, path) => {
+      if (path === catalog) {
+        assert.equal(await request.headerValue(expectedActorHeader), null)
+        return route.fulfill({ json: settings })
+      }
+      const actor = (await request.headerValue('cookie'))?.match(/agentflow_user=actor-([0-9]+)/)?.[1]
+      const expected = await request.headerValue(expectedActorHeader)
+      const call = { actor, expected, path, key: await request.headerValue('idempotency-key'), body: request.postDataJSON() }
+      requests.push(call)
+      if (actor !== expected) {
+        return route.fulfill({ status: 409, json: { code: 'actor_changed' }, headers: { 'cache-control': 'no-store' } })
+      }
+      accepted.push(call)
+      return route.fulfill({ json: record })
+    },
+  })
+
+  async function switchActor() {
+    const other = await ui.session.newPage()
+    await other.goto(origin)
+    await other.getByRole('button', { name: '退出登录', exact: true }).click()
+    await fillLogin(other, 'account-b')
+    await other.getByRole('button', { name: '登录', exact: true }).click()
+    await other.getByText(namesByActor[actorB], { exact: true }).waitFor()
+    await ui.page.getByText(namesByActor[actorA], { exact: true }).waitFor()
+    return other
+  }
+
+  async function rebased() {
+    await ui.page.getByText(namesByActor[actorB], { exact: true }).waitFor()
+    assert.equal(await ui.page.getByText(namesByActor[actorA], { exact: true }).count(), 0)
+  }
+
+  return { ...ui, switchActor, rebased, requests, accepted }
+}
+
+test('跨标签页换号后核对旧槽先被拒，重新核准后只能由 B 主动迁移', async t => {
+  const legacy = { key: 'legacy-owned-by-b', id: record.id }
+  const legacyRaw = JSON.stringify(legacy)
+  const { page, button, switchActor, rebased, requests, accepted } = await crossTab(t, { legacyRaw })
+  await switchActor()
+  await button('核对旧提交').click()
+  await rebased()
+  assert.deepEqual(requests, [{
+    actor: actorB, expected: actorA, path: submit, key: legacy.key, body: { mode: 'recover' },
+  }])
+  assert.deepEqual(accepted, [])
+  assert.equal(await savedSubmission(page, actorA), null)
+  assert.equal(await savedSubmission(page, actorB), null)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), legacyRaw)
+
+  await button('核对旧提交').click()
+  await button('查看详情，检查示例配置').waitFor()
+  assert.deepEqual(accepted, [{
+    actor: actorB, expected: actorB, path: submit, key: legacy.key, body: { mode: 'recover' },
+  }])
+  assert.equal(await savedSubmission(page, actorA), null)
+  assert.deepEqual(await savedSubmission(page, actorB), legacy)
+  assert.equal(await page.evaluate(key => sessionStorage.getItem(key), legacyStorageKey), null)
+})
+
+test('跨标签页换号后的首次提交只保留 A 原键，B 不会收到重发', async t => {
+  const { page, button, input, switchActor, rebased, requests, accepted } = await crossTab(t)
+  await switchActor()
+  await input.fill('A 的验证申请')
+  await button('提交验证').click()
+  await rebased()
+  assert.equal(requests.length, 1)
+  const [call] = requests
+  assert.equal(call.path, submit)
+  assert.equal(call.actor, actorB)
+  assert.equal(call.expected, actorA)
+  assert.equal(call.body.description, 'A 的验证申请')
+  assert.match(call.key, /^[a-z0-9-]+$/)
+  assert.deepEqual(accepted, [])
+  assert.deepEqual(await savedSubmission(page, actorA), { key: call.key })
+  assert.equal(await savedSubmission(page, actorB), null)
+})
+
+test('跨标签页换号后的已知 ID 读回拒绝过时归属，重核后等待手动刷新', async t => {
+  const aTask = { key: 'a-key', id: record.id }
+  const bTask = { key: 'b-key', id: 'b-private-task' }
+  const { page, button, switchActor, rebased, requests, accepted } = await crossTab(t, { stored: aTask })
+  await button('查看详情，检查示例配置').waitFor()
+  assert.equal(accepted.length, 1)
+  assert.equal(accepted[0].expected, actorA)
+  await page.evaluate(({ key, bTask }) => sessionStorage.setItem(key, JSON.stringify(bTask)), {
+    key: actorStorageKey(actorB), bTask,
+  })
+  await switchActor()
+  await button('刷新状态').click()
+  await rebased()
+  await button('刷新状态').waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.deepEqual(requests.map(({ actor, expected, path }) => [actor, expected, path]), [
+    [actorA, actorA, task], [actorB, actorA, task],
+  ])
+  assert.equal(accepted.length, 1)
+  assert.deepEqual(await savedSubmission(page, actorA), aTask)
+  assert.deepEqual(await savedSubmission(page, actorB), bTask)
 })

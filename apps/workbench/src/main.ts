@@ -100,14 +100,19 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
     app.mount(root)
   }
 
-  async function openProduct(request: AbortController) {
+  async function openProduct(request: AbortController, deferTaskRead = false) {
     try {
       const product = await getVisibleProduct(target.productId, request.signal)
       if (pending !== request) return
       unmount()
       app = createApp(RequirementWorkbench, {
         scope: { ...target, source: 'live', ...product },
+        deferTaskRead,
         onSignOut: exit,
+        onActorChanged() {
+          clear()
+          open(true)
+        },
         onScopeDenied(status: number, message: string) {
           clear()
           if (status === 401) showLogin(message)
@@ -131,15 +136,15 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
     }
   }
 
-  function open() {
+  function open(deferTaskRead = false) {
     if (app) return
     void run(async request => {
       if (needsExitConfirmation()) {
         showNotice('正在核对退出状态', true)
         await confirmExit(request)
       } else {
-        showNotice('正在核对当前产品', true)
-        await openProduct(request)
+        showNotice(deferTaskRead ? '当前账号已变化，正在核对会话' : '正在核对当前产品', true)
+        await openProduct(request, deferTaskRead)
       }
     })
   }

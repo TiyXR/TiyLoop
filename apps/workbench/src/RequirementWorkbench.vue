@@ -9,8 +9,8 @@ import {
   type DevelopmentContext, type ProductScope, type Requirement,
 } from './requirement-api'
 
-const { scope } = defineProps<{ scope: ProductScope }>()
-const emit = defineEmits<{ scopeDenied: [status: number, message: string]; signOut: [] }>()
+const { scope, deferTaskRead } = defineProps<{ scope: ProductScope; deferTaskRead?: boolean }>()
+const emit = defineEmits<{ scopeDenied: [status: number, message: string]; actorChanged: []; signOut: [] }>()
 const drafts = new Map<string, Draft>()
 const legacyStorageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
 const storageKey = scope.source === 'live'
@@ -87,6 +87,13 @@ function invalidateRead(message: string) {
   notice.value = message
 }
 
+function handleActorChange(error: unknown) {
+  if (!(error instanceof ApiError && error.actorChanged)) return false
+  invalidateRead(error.message)
+  emit('actorChanged')
+  return true
+}
+
 function deniesAccess(error: unknown): error is ApiError {
   return error instanceof ApiError && [401, 403, 404].includes(error.status)
 }
@@ -135,7 +142,7 @@ async function refresh() {
     task.value = result
     notice.value = ''
   } catch (error) {
-    if (revision !== readRevision) return
+    if (revision !== readRevision || handleActorChange(error)) return
     if (deniesAccess(error)) {
       applyReadDenial(error)
     } else if (error instanceof ApiError && [409, 503].includes(error.status)) {
@@ -166,7 +173,7 @@ onMounted(() => {
   } catch { /* Keep unrecognized stored submissions locked. */ }
   if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + (submissionKey.value ? '' : recoveryHint)
   void loadContext()
-  void refresh()
+  if (!deferTaskRead) void refresh()
 })
 
 async function submit(draft: Draft, accepted: () => void) {
@@ -207,7 +214,7 @@ async function submit(draft: Draft, accepted: () => void) {
     try {
       result = await submitRequirement(scope, key, input)
     } catch (error) {
-      if (disposed) return
+      if (disposed || handleActorChange(error)) return
       if (error instanceof ApiError && error.rejectedBeforeSubmission) {
         try {
           sessionStorage.removeItem(storageKey)
@@ -264,7 +271,7 @@ async function recover(continueIfUnsent = false) {
     if (revision !== readRevision) return
     receive(result, key)
   } catch (error) {
-    if (revision !== readRevision) return
+    if (revision !== readRevision || handleActorChange(error)) return
     if (deniesAccess(error)) {
       applyReadDenial(error, error.status === 404 ? '当前会话查不到原单，提交结果仍待核对。' : error.message)
     } else {
@@ -298,7 +305,7 @@ async function recoverLegacy() {
       notice.value = '已核对这笔旧提交，旧索引暂未清除。'
     }
   } catch (error) {
-    if (revision !== readRevision) return
+    if (revision !== readRevision || handleActorChange(error)) return
     if (error instanceof ApiError && error.status === 401) applyReadDenial(error)
     else if (error instanceof ApiError && error.status === 404) notice.value = '当前账号查不到这笔旧提交。旧键仍保留。'
     else notice.value = '暂无法核对这笔旧提交，请稍后重试。'

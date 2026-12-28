@@ -21,6 +21,7 @@ const machineReasons: Record<string, string> = {
 
 const errors: Record<string, string> = {
   authentication_required: '会话已失效，请在 TiyLoop 重新登录',
+  actor_changed: '当前账号已变化，请重新核对会话',
   product_not_found: '当前产品不可用',
   development_project_unconfigured: '请先关联研发项目',
   repository_unconfigured: '请先关联代码仓库',
@@ -103,6 +104,10 @@ export function scopeFrom(host: HTMLElement) {
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) { super(message) }
+
+  get actorChanged() {
+    return this.status === 409 && this.code === 'actor_changed'
+  }
 
   get rejectedBeforeSubmission() {
     switch (this.status) {
@@ -196,16 +201,20 @@ function readTask(data: Record<string, unknown>, scope: ProductScope, id?: strin
   }
 }
 
+function taskActorHeader(scope: ProductScope) {
+  if (scope.source !== 'live') throw new Error('当前为合成接口验证')
+  return { 'X-TiyLoop-Expected-Actor': scope.actorId }
+}
+
 export async function getRequirement(scope: ProductScope, id: string) {
   if (!segment.test(id)) throw new Error('暂无法核对原任务')
-  return readTask(await request(taskPath(id), 'GET'), scope, id)
+  return readTask(await request(taskPath(id), 'GET', { headers: taskActorHeader(scope) }), scope, id)
 }
 
 function postRequirement(scope: ProductScope, key: string, body: Input | { mode: 'recover'; continueIfUnsent?: true },
   allowCreated: boolean) {
-  if (scope.source !== 'live') throw new Error('当前为合成接口验证')
   return request('/api/task/v1/products/' + scope.productId + '/requirements', 'POST', {
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    headers: { ...taskActorHeader(scope), 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify(body),
   }, allowCreated)
 }
