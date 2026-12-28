@@ -103,29 +103,7 @@ func newHandler(resolve ResolveCaller, lookup LookupProduct, source developmentS
 				return nil, err
 			}
 
-			result := developmentContext{
-				Source:             source.name,
-				ProductID:          productID,
-				DevelopmentProject: facts.project,
-				Repository:         facts.repository,
-				CanDevelop:         facts.writable,
-				Machines:           []machine{},
-			}
-			if facts.writable {
-				for _, candidate := range facts.machines {
-					if candidate.ownerID != caller.UserID || !slices.Contains(scope.LocalRunnerIDs, candidate.ID) {
-						continue
-					}
-					result.Machines = append(result.Machines, candidate.machine)
-					if candidate.ID == scope.DefaultMachineID {
-						result.DefaultMachineID = &scope.DefaultMachineID
-					}
-				}
-				slices.SortFunc(result.Machines, func(a, b machine) int {
-					return cmp.Compare(a.ID, b.ID)
-				})
-			}
-			return result, nil
+			return projectDevelopmentContext(source.name, productID, caller.UserID, scope, facts), nil
 		}
 	}
 	return newProductQueryHandler(route, resolve, lookup, source.timeout, source.requireNativeSession, query)
@@ -134,11 +112,36 @@ func newHandler(resolve ResolveCaller, lookup LookupProduct, source developmentS
 type productQuery func(context.Context, Caller, string, ProductScope) (any, error)
 
 func newProductQueryHandler(path string, resolve ResolveCaller, lookup LookupProduct, timeout time.Duration, requireNativeSession bool, query productQuery) http.Handler {
+	router := newQueryRouter()
+	var run scopedQuery
+	if lookup != nil && query != nil {
+		run = func(ctx context.Context, caller Caller, productID string) (any, error) {
+			scope, err := lookup(ctx, caller.UserID, productID)
+			if err != nil {
+				return nil, err
+			}
+			if scope.ProjectID == "" {
+				return nil, errProjectUnconfigured
+			}
+			return query(ctx, caller, productID, scope)
+		}
+	}
+	registerQuery(router, path, resolve, timeout, requireNativeSession, run)
+	return router
+}
+
+type scopedQuery func(context.Context, Caller, string) (any, error)
+
+func newQueryRouter() *gin.Engine {
 	router := gin.New()
 	router.RedirectTrailingSlash = false
+	return router
+}
+
+func registerQuery(router *gin.Engine, path string, resolve ResolveCaller, timeout time.Duration, requireNativeSession bool, query scopedQuery) {
 	router.GET(path, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		if resolve == nil || lookup == nil || query == nil {
+		if resolve == nil || query == nil {
 			fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
 			return
 		}
@@ -150,31 +153,22 @@ func newProductQueryHandler(path string, resolve ResolveCaller, lookup LookupPro
 			failRead(c, err)
 			return
 		}
-		if caller.UserID <= 0 || (requireNativeSession &&
-			(caller.LoopForgeSession == "" || caller.sessionCookie().Valid() != nil)) {
+		if !caller.valid(requireNativeSession) {
 			failRead(c, ErrAuthenticationRequired)
 			return
 		}
 
-		productID := c.Param("productId")
-		scope, err := lookup(ctx, caller.UserID, productID)
-		if err != nil {
-			failRead(c, err)
-			return
-		}
-
-		if scope.ProjectID == "" {
-			failRead(c, errProjectUnconfigured)
-			return
-		}
-		result, err := query(ctx, caller, productID, scope)
+		result, err := query(ctx, caller, c.Param("productId"))
 		if err != nil {
 			failRead(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, result)
 	})
-	return router
+}
+
+func (c Caller) valid(requireNativeSession bool) bool {
+	return c.UserID > 0 && (!requireNativeSession || (c.LoopForgeSession != "" && c.sessionCookie().Valid() == nil))
 }
 
 func failRead(c *gin.Context, err error) {
@@ -196,4 +190,30 @@ func failRead(c *gin.Context, err error) {
 
 func fail(c *gin.Context, status int, code string) {
 	c.JSON(status, gin.H{"code": code})
+}
+
+func projectDevelopmentContext(source, productID string, userID int64, scope ProductScope, facts developmentFacts) developmentContext {
+	result := developmentContext{
+		Source:             source,
+		ProductID:          productID,
+		DevelopmentProject: facts.project,
+		Repository:         facts.repository,
+		CanDevelop:         facts.writable,
+		Machines:           []machine{},
+	}
+	if facts.writable {
+		for _, candidate := range facts.machines {
+			if candidate.ownerID != userID || !slices.Contains(scope.LocalRunnerIDs, candidate.ID) {
+				continue
+			}
+			result.Machines = append(result.Machines, candidate.machine)
+			if candidate.ID == scope.DefaultMachineID {
+				result.DefaultMachineID = &scope.DefaultMachineID
+			}
+		}
+		slices.SortFunc(result.Machines, func(a, b machine) int {
+			return cmp.Compare(a.ID, b.ID)
+		})
+	}
+	return result
 }

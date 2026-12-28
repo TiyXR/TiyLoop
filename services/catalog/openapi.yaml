@@ -3,6 +3,32 @@ info:
   title: TiyLoop Catalog
   version: 1.0.0
 paths:
+  /api/catalog/v1/products:
+    get:
+      operationId: listVisibleProducts
+      summary: List registered products the signed-in user can read
+      description: Available on the stored same-origin browser handler. The list is complete and sorted by product ID.
+      responses:
+        '200':
+          description: Visible Catalog products
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [products]
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reference'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
   /api/catalog/v1/products/{productId}/development-context:
     get:
       operationId: getDevelopmentContext
