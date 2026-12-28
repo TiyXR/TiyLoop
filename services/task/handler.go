@@ -175,20 +175,25 @@ func decodeRecovery(fields map[string]json.RawMessage) (continueIfUnsent, valid 
 
 func (s service) authorize(c *gin.Context, who Identity, product string, write bool) (catalogContext, bool) {
 	scope, err := s.Catalog.catalog(c.Request.Context(), who, product)
-	var status backendStatus
-	if err == nil {
-		if write && !scope.CanDevelop {
-			fail(c, http.StatusForbidden, "development_forbidden")
-			return scope, false
-		}
-		return scope, true
+	if err != nil {
+		failCatalog(c, err, write)
+		return scope, false
 	}
+	if write && !scope.CanDevelop {
+		fail(c, http.StatusForbidden, "development_forbidden")
+		return scope, false
+	}
+	return scope, true
+}
+
+func failCatalog(c *gin.Context, err error, newSubmission bool) {
+	var status backendStatus
 	switch {
 	case errors.As(err, &status) && status == http.StatusUnauthorized:
 		fail(c, http.StatusUnauthorized, "authentication_required")
 	case status == http.StatusNotFound || status == http.StatusForbidden:
 		code := "task_not_found"
-		if write {
+		if newSubmission {
 			code = "product_not_found"
 		}
 		fail(c, http.StatusNotFound, code)
@@ -197,7 +202,6 @@ func (s service) authorize(c *gin.Context, who Identity, product string, write b
 	default:
 		fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
 	}
-	return scope, false
 }
 
 func (s service) submit(c *gin.Context) {
@@ -265,12 +269,16 @@ func (s service) recoverSubmission(c *gin.Context, who Identity, product, key st
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
-	scope, ok := s.authorize(c, who, product, false)
+	if !continueIfUnsent {
+		s.readTask(c, who, row)
+		return
+	}
+	scope, ok := s.authorize(c, who, row.ProductID, false)
 	if !ok {
 		return
 	}
-	if !continueIfUnsent || !row.Data.awaitingUnsentRetry(s.now()) {
-		s.reply(c, http.StatusOK, s.refresh(ctx, who, row))
+	if !row.Data.awaitingUnsentRetry(s.now()) {
+		s.reply(c, http.StatusOK, s.refresh(ctx, who, row, scope.DevelopmentProject.ID))
 		return
 	}
 	if !scope.CanDevelop {
@@ -319,13 +327,15 @@ func (s service) get(c *gin.Context) {
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
-	if _, ok := s.authorize(c, who, row.ProductID, false); !ok {
+	s.readTask(c, who, row)
+}
+
+func (s service) readTask(c *gin.Context, who Identity, row record) {
+	ctx := c.Request.Context()
+	project, err := s.Catalog.catalogReadProject(ctx, who, row.ProductID)
+	if err != nil {
+		failCatalog(c, err, false)
 		return
 	}
-	// A product reader can see the saved business result. Only the original
-	// actor's verified delegation is used to refresh an execution.
-	if row.Actor == who.Actor {
-		row = s.refresh(ctx, who, row)
-	}
-	s.reply(c, http.StatusOK, row)
+	s.reply(c, http.StatusOK, s.refresh(ctx, who, row, project))
 }

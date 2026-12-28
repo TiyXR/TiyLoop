@@ -10,6 +10,8 @@ Go 1.26.12、Gin 1.12.0、GORM 1.31.2。调用 `NewStore` 时注入连接到 Tas
 
 Task 在当前用户范围查询 Catalog 的 `/api/catalog/v1/products/{productId}/development-context`。只有真实上下文和可选的指定或默认执行机才进入后续核对。没有经验证的只读计划时，按需要 Release 占用的需求保留原单。真实入口可在 R01 联验后注入 `VerifyReadOnly`，仅许可已批准的固定验证样例。计划必须核实候选运行器能强制只读、固定有效流程版本和资源约束，拒绝可被其他用户改写的模板。原生 Issue 和派发 API 无法单独证明这些条件。现阶段真实提供方尚未接入。
 
+GET 原单和仅回查通过既有 Catalog 委托访问内部 `/internal/catalog/v1/products/{productId}/read-scope`。Catalog 继续核对操作者的产品可见性和原生研发项目读权。仓库、Runner 和研发写权限只用于新建及明确继续的完整研发上下文。当前可读项目与冻结的原单项目一致时，Task 才允许原操作者用自己的委托刷新原执行。改绑后仍有读权时返回原单保存的状态与结果。
+
 验证基线由服务端 `VerifyReadOnly` 随获准的固定样例提供，包含原目标维护线上的四段版本和核准的 Git 提交。工作台只提交 `maintenanceLine`，收到 `startVersion` 后可展示。只读验证模板通过当前结果节点和尝试的 JSON 制品提供实际检出的 `startCommit`、`exitCode` 和 `summary`。Task 核对原生 Issue、Task、Run、项目、工作流版本、机器及操作者，再与核准的起始提交比对并检查退出码。 [上游 OpenAPI](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/openapi.yaml) · [运行与制品](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md)
 
 首次提交回执丢失时，向同一 POST 路径发送 `{"mode":"recover"}`，附原提交键。Task 按已核验的操作者、产品和键查原单，查无或不可见返回 `404 task_not_found`。切换会话后保留待核对状态，切回原账号即可再次核对。普通同键重复提交只返回已有原单。
