@@ -4,7 +4,10 @@
 
 ## 接入
 
-调用 `NewLoopForge` 传入受信的内部源站，再将 `NewHandler(resolve, lookup, upstream)` 返回的 `http.Handler` 挂到应用的业务入口，保留完整路径。
+调用 `NewLoopForge` 传入受信的内部源站。浏览器入口将 `NewBrowserHandler(lookup, upstream)` 返回的 `http.Handler` 挂到受信的同源业务路由，保留完整路径。站点继续负责原生登录 Cookie 的签发与退出。
+
+- 浏览器每次查询由原站固定 `GET /api/auth/current` 核定唯一有效的 `agentflow_user` Cookie。仅在原站开启认证并确认当前用户为有效非访客时，同一请求才使用该 Cookie 读取该产品对应的原生项目、仓库和机器。Catalog 不续签、不转发原站 Cookie 或登录地址。访客和已失效会话返回 `401`，源站或认证配置无法核对返回 `503`。
+- 受信服务已有用户委托时继续使用 `NewHandler(resolve, lookup, upstream)`。浏览器路由使用 `NewBrowserHandler`。
 
 - `resolve` 核验会话，或核验 Task 身份及用户委托，返回同一操作者的正整数原生用户 ID 和其已核验的 LoopForge 会话。缺失依赖返回 `503`。身份无效时返回 `ErrAuthenticationRequired`。请勿将客户端自报用户 ID 或未经验证的 Cookie 直接作为解析结果。
 - `lookup` 根据已验证的用户 ID 和产品 ID 读取调用者可见的产品关联及本人研发机绑定。产品不存在或不可见时返回 `ErrProductNotFound`。
@@ -19,4 +22,4 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 ## 本机验证
 
-在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。真实入口、真实数据、机器就绪和需求派发须随 R01 候选联验。
+在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。本机契约测试连通浏览器装配与 LoopForge HTTP 夹具。真实入口、真实绑定数据、机器就绪和需求派发须随候选联验。

@@ -178,7 +178,7 @@ func validNativeID(id string) bool {
 }
 
 func (c Caller) sessionCookie() *http.Cookie {
-	return &http.Cookie{Name: "agentflow_user", Value: c.LoopForgeSession}
+	return &http.Cookie{Name: authCookieName, Value: c.LoopForgeSession}
 }
 
 func (l *LoopForge) read(ctx context.Context, caller Caller, path string, out any) error {
