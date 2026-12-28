@@ -16,6 +16,26 @@ export interface EnrollmentTicket {
   confirmed: boolean
 }
 
+const pendingKey = (productId: string, actorId: string) => 'tiyloop.enrollment.' + JSON.stringify([actorId, productId])
+
+export function readPendingEnrollment(productId: string, actorId: string): EnrollmentTicket | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(pendingKey(productId, actorId)) ?? 'null')
+    if ((saved?.mode === 'first' || saved?.mode === 'bind') && typeof saved.machineId === 'string' &&
+        /^[A-Za-z0-9_-]{1,128}$/.test(saved.machineId)) {
+      return { mode: saved.mode, machineId: saved.machineId, confirmed: false }
+    }
+  } catch { /* A storage failure must not hide the read-only workbench. */ }
+}
+
+export function savePendingEnrollment(productId: string, actorId: string, ticket: EnrollmentTicket) {
+  sessionStorage.setItem(pendingKey(productId, actorId), JSON.stringify({ mode: ticket.mode, machineId: ticket.machineId }))
+}
+
+export function clearPendingEnrollment(productId: string, actorId: string) {
+  sessionStorage.removeItem(pendingKey(productId, actorId))
+}
+
 const fields = ['product', 'developmentProject', 'repository', 'machine'] as const
 const path = (productId: string) => '/api/catalog/v1/products/' + productId + '/enrollment'
 

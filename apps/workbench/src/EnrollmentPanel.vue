@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElDialog } from 'element-plus'
 import { ApiError, getContext, type DevelopmentContext } from './requirement-api'
 import {
-  confirmEnrollment, enrollmentRejected, previewEnrollment, verifyEnrollmentActor,
+  clearPendingEnrollment, confirmEnrollment, enrollmentRejected, previewEnrollment, savePendingEnrollment, verifyEnrollmentActor,
   type EnrollmentMode, type EnrollmentPreview, type EnrollmentTicket,
 } from './enrollment-api'
 
@@ -84,6 +84,17 @@ function review() {
   })
 }
 
+function clearTicket() {
+  try {
+    clearPendingEnrollment(props.productId, props.actorId)
+    props.pending.delete(props.actorId)
+    return true
+  } catch {
+    notice.value = '暂无法清除登记待核标记，请稍后重新核对结果。'
+    return false
+  }
+}
+
 async function readResult(ticket: EnrollmentTicket, request: AbortController) {
   phase.value = 'result'
   notice.value = '正在核对登记结果。'
@@ -96,7 +107,7 @@ async function readResult(ticket: EnrollmentTicket, request: AbortController) {
       if (!isCurrent(request)) return
       if (current.name && context.defaultMachineId === ticket.machineId &&
           context.machines.some(machine => machine.id === ticket.machineId)) {
-        props.pending.delete(props.actorId)
+        if (!clearTicket()) return
         emit('saved', current.name, context)
         return
       }
@@ -127,6 +138,12 @@ function confirm() {
     }
     if (!isCurrent(request)) return
     let ticket: EnrollmentTicket = { mode: props.mode, machineId: candidate.machine.id, confirmed: false }
+    try {
+      savePendingEnrollment(props.productId, props.actorId, ticket)
+    } catch {
+      notice.value = '无法保存待核目标，请检查本站会话存储后再确认。'
+      return
+    }
     props.pending.set(props.actorId, ticket)
     phase.value = 'result'
     preview.value = undefined
@@ -138,8 +155,8 @@ function confirm() {
     } catch (error) {
       if (!isCurrent(request)) return
       if (enrollmentRejected(error)) {
-        props.pending.delete(props.actorId)
-        if (sessionChanged(error)) return
+        const cleared = clearTicket()
+        if (sessionChanged(error) || !cleared) return
         phase.value = 'review'
         notice.value = error instanceof ApiError && error.status === 409
           ? '登记目标已变化，请重新核对登记信息。'
@@ -162,7 +179,7 @@ onMounted(() => {
   heading.value?.focus()
   if (props.pending.has(props.actorId)) {
     phase.value = 'result'
-    notice.value = '登记结果尚未确认，请核对登记结果。'
+    notice.value = '上次登记结果尚未确认，请先核对原登记结果。'
   } else {
     review()
   }

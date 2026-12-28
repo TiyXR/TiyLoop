@@ -6,7 +6,7 @@ import 'element-plus/theme-chalk/el-dialog.css'
 import './style.css'
 import App from './App.vue'
 import EnrollmentPanel from './EnrollmentPanel.vue'
-import type { EnrollmentTicket } from './enrollment-api'
+import { readPendingEnrollment, type EnrollmentTicket } from './enrollment-api'
 import LiveLogin from './LiveLogin.vue'
 import { signIn, signOut } from './session-api'
 import RequirementWorkbench from './RequirementWorkbench.vue'
@@ -130,6 +130,10 @@ function mountLive(target: { productId: string; maintenanceLine: string }) {
     try {
       const product = await getProductSelection(target.productId, request.signal)
       if (pending !== request) return
+      if (!enrollmentPending.has(product.actorId)) {
+        const restored = readPendingEnrollment(target.productId, product.actorId)
+        if (restored) enrollmentPending.set(product.actorId, restored)
+      }
       if (product.name && enrollmentPending.get(product.actorId)?.mode !== 'first') {
         showWorkbench(product.actorId, product.name, deferTaskRead)
       } else {
