@@ -28,7 +28,8 @@ defineEmits<{ close: []; action: [task: Task] }>()
         <p v-else-if="step">{{ step.hint }}<template v-if="step.kind === 'update'">，仅更新{{ task.project?.name }}的报障机</template>。</p>
         <p v-else-if="task.state === 'needsMachine'">请选择出现问题的现场机器，方便按原步骤复现。</p>
         <p v-else-if="blocked(task)">{{ blocked(task) }}</p>
-        <p v-else-if="task.missing">{{ task.missing }}，请在任务行补充信息。</p>
+        <p v-else-if="task.missing && !task.supplement?.trim()">{{ task.missing }}，请在任务行补充信息。</p>
+        <p v-else-if="task.missing">{{ task.attempts?.length ? retryHint(task) + '。' : '' }}请在任务行继续处理。</p>
         <p v-else-if="retryHint(task) && retryHint(task) !== task.result">{{ retryHint(task) }}</p>
         <p v-if="task.result">{{ task.result }}</p>
         <button v-if="task.cancel" class="soft-btn" @click="task.cancel()">取消任务</button>
@@ -66,7 +67,7 @@ defineEmits<{ close: []; action: [task: Task] }>()
         </p>
         <details v-for="(attempt, index) in task.attempts" :key="index">
           <summary>尝试 {{ index + 1 }} · {{ attempt.execution.name }} · {{ attempt.outcome || label(task) }}</summary>
-          <p v-if="attempt.checked">独立评审和测试核对同一提交：{{ attempt.checked }} · 检查通过</p>
+          <p v-if="attempt.checked">独立评审和测试核对同一提交：{{ attempt.saved }} · 检查通过</p>
           <p>工作区 {{ attempt.workspace }}</p>
           <p><template v-if="attempt.execution !== task.execution">账号 {{ attempt.execution.account }} · </template>起点 {{ attempt.basis }} · 保存提交 {{ attempt.saved }}</p>
         </details>

@@ -159,7 +159,7 @@ export function label(task: Task) {
   if (task.state === 'needsRepair') return '待修复'
   if (task.state === 'needsPatch') return '待发布补丁'
   if (task.state === 'needsUpdate') return '待现场复测'
-  if (task.missing) return '待补充'
+  if (task.missing) return task.supplement?.trim() ? '待继续' : '待补充'
   if (task.state === 'failed') return task.stopped ? '已停止' : '未解决'
   return task.progress.at(-1) ?? '处理中'
 }
@@ -218,7 +218,7 @@ type Attempt = {
   basis: string
   saved: string
   outcome?: string
-  checked?: string
+  checked?: boolean
 }
 
 function recordAttempt(task: Task, basis: string, outcome?: string) {
@@ -266,6 +266,7 @@ function stages(task: Task, duration: number, steps: [number, string, string?][]
 }
 
 export function retryHint(task: Task) {
+  if (task.missing && task.attempts?.length && task.supplement?.trim()) return '继续后按保存的提交和材料新建工作区'
   if (task.missing) return task.missing
   if (task.state !== 'failed' || task.fix?.version) return ''
   if (!task.attempts?.length) return task.result ?? ''
@@ -294,8 +295,8 @@ async function develop(task: Task) {
   task.state = 'done'
   task.progress.push('评审与测试通过')
   const attempt = task.attempts!.at(-1)!
-  attempt.checked = attempt.saved
   attempt.saved = taskRef(task.id).commit
+  attempt.checked = true
   attempt.outcome = '评审与测试通过'
   task.result = '功能已完成，评审和测试均已通过。'
 }
@@ -366,8 +367,8 @@ export async function repair(task: Task, continuing = false) {
     task.progress.push('正在修复')
     if (!await stages(task, 5000, [[3200, '正在评审和测试', '修复稿 ' + task.id]])) return
     const attempt = task.attempts!.at(-1)!
-    attempt.checked = attempt.saved
     attempt.saved = taskRef(task.id).commit
+    attempt.checked = true
     attempt.outcome = '修复已验证'
     task.state = 'needsPatch'
     task.progress.push('评审与测试通过')
