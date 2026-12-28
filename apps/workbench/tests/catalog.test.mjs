@@ -17,7 +17,7 @@ test('示例身份首次设置、过期和退出均保留草稿，登录前不�
   }
 })
 
-test('新产品使用独立基线和示例仓库，空项目先登记，设置按范围继承、覆盖和恢复', async t => {
+test('新产品使用独立基线和示例仓库，空项目可填写报障，设置按范围继承、覆盖和恢复', async t => {
   const { page, button, box } = await open(t)
   const click = name => button(name).click()
   const dialog = page.getByRole('dialog')
@@ -54,9 +54,12 @@ test('新产品使用独立基线和示例仓库，空项目先登记，设置�
     await box('项目名称').fill(name)
     assert.equal(await dialog.getByRole('combobox').inputValue(), '1.0.0.0')
     await click('创建')
-    assert.equal(await button('开始处理').count(), 0)
+    await box('描述问题').fill(name + '待登记')
+    assert.ok(await button('开始处理').isEnabled())
     await click('去登记')
     assert.doesNotMatch(await page.locator('main').innerText(), /一号工作台|开发主机/)
+    await click('现场问题')
+    assert.equal(await box('描述问题').inputValue(), name + '待登记')
     await click('项目设置')
     await dialog.getByText(/40 分钟 · 来源 产品 · 示例工具/).waitFor()
     if (name === '示例甲') {
@@ -112,4 +115,30 @@ test('从窄屏导航打开项目设置，键盘取消不写入', async t => {
     await field.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
   }
+})
+
+test('缺仓库时产品与项目均可写草稿，关联后原页恢复且不自动提交', async t => {
+  const { page, button, box } = await open(t)
+  const click = name => button(name).click()
+  await click('平台')
+  await click('新建产品')
+  await box('产品名称').fill('待关联产品')
+  await click('创建')
+  await box('描述需求').fill('需求草稿')
+  assert.ok(await button('开始开发').isDisabled())
+  await box('描述需求').press('Control+Enter')
+  await click('交付项目')
+  await click('新建项目')
+  await box('项目名称').fill('待关联项目')
+  await click('创建')
+  await box('描述问题').fill('问题草稿')
+  assert.ok(await button('开始处理').isDisabled())
+  await box('描述问题').press('Control+Enter')
+  await click('关联仓库')
+  await page.getByRole('dialog').getByRole('button', { name: '关联仓库' }).click()
+  assert.ok(await button('开始处理').isEnabled())
+  assert.equal(await box('描述问题').inputValue(), '问题草稿')
+  await click('需求开发')
+  assert.ok(await button('开始开发').isEnabled())
+  assert.equal(await box('描述需求').inputValue(), '需求草稿')
 })

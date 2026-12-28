@@ -40,6 +40,7 @@ function afterMenu() {
 }
 const selectedLines = ref<Record<string, Line>>(Object.create(null))
 const line = computed(() => product.value && (selectedLines.value[product.value.name] ?? product.value.lines[0]))
+const missingRepository = computed(() => !!product.value && !repositories.has(product.value))
 const busy = computed(() => product.value && line.value && lineActivity(product.value, line.value))
 const scopeKey = computed(() => product.value ? draftKey(product.value, project.value, line.value ?? undefined) : '')
 const releasePicks = ref<Record<string, number[]>>({})
@@ -213,7 +214,7 @@ function chooseRunner(task: Task, id: string) {
 }
 
 function create(draft: Draft, accepted: () => void) {
-  if (!product.value) return
+  if (!product.value || missingRepository.value) return
   submit(product.value, project.value, draft, () => {
     accepted()
     list.value?.reset()
@@ -320,15 +321,15 @@ function afterResume(task: Task) {
             {{ busy }}<template v-if="supportsLineLock">，完成后自动解锁</template>
           </p>
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
-            <p v-if="project && !project.machines.length" class="notice">
-              请先登记现场机器，再报告问题。<button class="text-link" @click="visit('machines')">去登记</button>
+            <p v-if="missingRepository && (project || page === 'features')" class="notice">
+              请先关联产品代码仓库。<button class="text-link" @click="openPanel('repository')">关联仓库</button>
             </p>
-            <p v-else-if="page === 'features' && product && !repositories.has(product)" class="notice">
-              尚未关联代码仓库。<button class="text-link" @click="openPanel('repository')">关联仓库</button>
+            <p v-else-if="project && !project.machines.length && !visible.length" class="notice">
+              暂无现场机器，可先提交问题。<button class="text-link" @click="visit('machines')">去登记</button>
             </p>
-            <Composer v-else-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
+            <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
               :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
-              :locked="!project && !!busy" @manage="visit('resources')" @submit="create" />
+              :locked="missingRepository || (!project && !!busy)" @manage="visit('resources')" @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
               <input ref="searchBox" v-model="query" placeholder="搜索任务、产品或项目" aria-label="搜索全部任务"
