@@ -1,15 +1,15 @@
-import { after, before } from 'node:test'
+import { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
 const preview = new URL('../../../artifacts/design/workbench/index.html', import.meta.url).href
-let browser
-before(async () => {
-  browser = await chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
-})
-after(async () => browser?.close())
+let startup
+after(async () => (await startup)?.close())
 
 export async function open(t, width = 1366, context) {
+  // A name filter may skip every test in this file. Start only for an actual page.
+  startup ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
+  const browser = await startup
   const session = context ?? await browser.newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   const page = await session.newPage()
   const errors = []
