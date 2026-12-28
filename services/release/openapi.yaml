@@ -1,0 +1,153 @@
+openapi: 3.1.1
+info:
+  title: TiyLoop Release
+  version: 0.1.0.0
+security:
+  - Task: []
+paths:
+  /internal/release/v1/products/{productId}/lines/{line}/writes/{operationId}:
+    parameters:
+      - $ref: '#/components/parameters/Product'
+      - $ref: '#/components/parameters/Line'
+      - $ref: '#/components/parameters/Operation'
+    put:
+      operationId: claimLine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [taskId, actorId, repositoryId, action]
+              properties:
+                taskId: {$ref: '#/components/schemas/Id'}
+                actorId: {$ref: '#/components/schemas/Id'}
+                repositoryId: {$ref: '#/components/schemas/Id'}
+                action: {const: develop}
+                expectedStartCommit: {$ref: '#/components/schemas/Commit'}
+      responses:
+        '201': {$ref: '#/components/responses/Write'}
+        '200': {$ref: '#/components/responses/Write'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    get:
+      operationId: getLineWrite
+      responses:
+        '200': {$ref: '#/components/responses/Write'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /internal/release/v1/products/{productId}/lines/{line}/writes/{operationId}/finish:
+    parameters:
+      - $ref: '#/components/parameters/Product'
+      - $ref: '#/components/parameters/Line'
+      - $ref: '#/components/parameters/Operation'
+    post:
+      operationId: finishLineWrite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Receipt'}
+      responses:
+        '200': {$ref: '#/components/responses/Write'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    Task: {type: mutualTLS, description: 只信任 Task 专用客户端 CA}
+  parameters:
+    Product:
+      name: productId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    Line:
+      name: line
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Line'}
+    Operation:
+      name: operationId
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+  schemas:
+    Id:
+      type: string
+      description: 区分大小写的单段编号，最多 128 字节
+      minLength: 1
+      maxLength: 128
+    Line:
+      type: string
+      maxLength: 40
+      pattern: '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'
+    Commit:
+      type: string
+      pattern: '^([0-9a-f]{40}|[0-9a-f]{64})$'
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [operationId, taskId, outcome, writesStopped]
+      properties:
+        operationId: {$ref: '#/components/schemas/Id'}
+        taskId: {$ref: '#/components/schemas/Id'}
+        writesStopped: {const: true}
+        outcome: {enum: [succeeded, failed, cancelled, not_dispatched]}
+        issueId: {$ref: '#/components/schemas/Id'}
+        nativeTaskId: {$ref: '#/components/schemas/Id'}
+        runId: {$ref: '#/components/schemas/Id'}
+      if:
+        properties: {outcome: {const: not_dispatched}}
+      then:
+        properties: {nativeTaskId: false, runId: false}
+      else:
+        required: [issueId, nativeTaskId, runId]
+    Write:
+      type: object
+      required: [productId, maintenanceLine, operationId, taskId, actorId, repositoryId, action, startVersion, startCommit, baseBranch, status]
+      properties:
+        productId: {$ref: '#/components/schemas/Id'}
+        maintenanceLine: {$ref: '#/components/schemas/Line'}
+        operationId: {$ref: '#/components/schemas/Id'}
+        taskId: {$ref: '#/components/schemas/Id'}
+        actorId: {$ref: '#/components/schemas/Id'}
+        repositoryId: {$ref: '#/components/schemas/Id'}
+        action: {const: develop}
+        startVersion: {type: string, pattern: '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){3}$'}
+        startCommit: {$ref: '#/components/schemas/Commit'}
+        baseBranch: {type: string}
+        status: {enum: [held, finished]}
+        finish: {$ref: '#/components/schemas/Receipt'}
+      if:
+        properties: {status: {const: finished}}
+      then:
+        required: [finish]
+      else:
+        properties: {finish: false}
+  responses:
+    Write:
+      description: 原操作及其冻结基线。仅首次取得占用返回 201
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Write'}
+    Error:
+      description: 占用冲突仅附当前操作人和动作。结果未知先按原操作回查
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: {enum: [invalid_request, line_not_found, operation_not_found, line_busy, baseline_mismatch, operation_conflict, finish_conflict, stop_unconfirmed, release_unavailable]}
+              actorId: {$ref: '#/components/schemas/Id'}
+              action: {const: develop}
+            if:
+              properties: {code: {const: line_busy}}
+            then:
+              required: [actorId, action]
