@@ -89,6 +89,10 @@ func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope P
 	if err != nil {
 		return developmentFacts{}, err
 	}
+	return l.developmentFactsForProject(ctx, caller, scope, project)
+}
+
+func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Caller, scope ProductScope, project nativeProject) (developmentFacts, error) {
 	if scope.RepositoryID == "" {
 		return developmentFacts{}, errRepositoryUnconfigured
 	}
@@ -154,9 +158,13 @@ func (l *LoopForge) repository(ctx context.Context, caller Caller, id string) (n
 }
 
 func (l *LoopForge) runners(ctx context.Context, caller Caller, projectID string) ([]nativeRunner, error) {
-	var runners []nativeRunner
 	query := url.Values{"projectId": {projectID}}
-	err := l.read(ctx, caller, "/api/runners?"+query.Encode(), &runners)
+	return l.runnerList(ctx, caller, "/api/runners?"+query.Encode(), false)
+}
+
+func (l *LoopForge) runnerList(ctx context.Context, caller Caller, path string, complete bool) ([]nativeRunner, error) {
+	var runners []nativeRunner
+	err := l.readJSON(ctx, caller, path, &runners, complete)
 	if errors.Is(err, errInvalidBinding) {
 		return nil, errors.New("catalog: runner list unavailable")
 	}
@@ -185,6 +193,10 @@ func (c Caller) sessionCookie() *http.Cookie {
 }
 
 func (l *LoopForge) read(ctx context.Context, caller Caller, path string, out any) error {
+	return l.readJSON(ctx, caller, path, out, false)
+}
+
+func (l *LoopForge) readJSON(ctx context.Context, caller Caller, path string, out any, completeList bool) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.origin+path, nil)
 	if err != nil {
 		return err
@@ -199,6 +211,11 @@ func (l *LoopForge) read(ctx context.Context, caller Caller, path string, out an
 
 	switch resp.StatusCode {
 	case http.StatusOK:
+		// The two native list routes used by the store promise complete arrays.
+		if completeList && (resp.Header.Get("Content-Range") != "" || resp.Header.Get("Link") != "" ||
+			resp.Header.Get("X-Next-Page") != "") {
+			return errors.New("catalog: incomplete upstream list")
+		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, upstreamResponseLimit+1))
 		if err != nil {
 			return err

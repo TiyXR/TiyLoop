@@ -35,6 +35,24 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 以上响应均带 `Cache-Control: no-store`，失败体为 `{"code":"…"}`。提交和显式继续仍使用完整研发上下文。
 
+## Catalog 自有库装配
+
+在独立 Catalog MySQL 8.4 库注入 `NewStore(db)`，由迁移角色显式调用 `Migrate(ctx)`。迁移逐条创建三张 InnoDB 表，服务启动不跑迁移。运行角色使用既有表，仅需相关读写权限。若迁移中断，先核已有表结构再重试。导入是受信宿主操作，公开入口不提供写路由。
+
+- `NewStoredCatalog(store, upstream).BrowserHandler()` 挂同源业务入口，提供可见产品列表和原有研发上下文。产品列表调用默认原生可见项目数组。响应缺失、包含限制摘要、有续页信号或读取失败时拒绝返回部分结果。
+- `DevelopmentHandler(resolve)` 和 `ReadScopeHandler(resolve)` 分别挂到 Task 的受信调用路径。沿用已有委托与响应，后者只查产品关联和当前研发项目读权。
+- `ImportProduct` 仅用于导入宿主已核准的既有产品关联。宿主校验函数接收已核用户 ID 和完整记录，Catalog 再查原生项目与仓库归属。同一内容可重试，冲突不覆盖。此入口不规定未来产品创建政策。
+- `SavePersonalBinding` 要求宿主校验该用户和 Runner 的已核本地研发登记，再用同一会话查原生机主。未验证的用途不能由标签替代。默认与绑定一并保存，已有偏好需要明确选择才替换。
+
+当前在线或已共享均不代表执行条件已核实，缺少证据的真实机器仍不可选。现有合成、旧注入装配可继续使用。已关联的项目读权无法确认时，避免从未授权的本地记录泄露产品存在性。
+
+## MySQL 8.4 定向验收
+
+合成测试默认跳过 `TestCatalogMySQL84`。独立验收使用获准的、空的专用 MySQL 8.4 schema，名称须以 `tiyloop_catalog_test_` 开头。通过现有方式在进程环境提供 `TIYLOOP_CATALOG_TEST_MYSQL_DSN` 和完全一致的 `TIYLOOP_CATALOG_TEST_MYSQL_SCHEMA`，关闭 DSN 的 `multiStatements`。在此模块运行 `go test -mod=readonly -count=1 -v -run '^TestCatalogMySQL84
+
+在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。本机契约测试连通浏览器装配与 LoopForge HTTP 夹具。真实入口、真实绑定数据、机器就绪和需求派发须随候选联验。
+ .`。测试核对数据库和版本后才迁移，随后保留测试表与样例行供验收。复测选用另一个已授权的空测试专库。
+
 ## 本机验证
 
 在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。本机契约测试连通浏览器装配与 LoopForge HTTP 夹具。真实入口、真实绑定数据、机器就绪和需求派发须随候选联验。
