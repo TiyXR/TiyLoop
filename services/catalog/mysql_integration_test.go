@@ -53,16 +53,7 @@ func TestCatalogMySQL84(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	upstream := browserNative(t, func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.RequestURI() {
-		case "/api/runners?mine=1":
-			_, _ = w.Write([]byte(runnersJSON))
-		case "/api/projects":
-			_, _ = w.Write([]byte("[" + projectJSON + "]"))
-		default:
-			serveFixture(w, r)
-		}
-	})
+	upstream := catalogMySQLNative(t)
 	c := NewStoredCatalog(store, upstream)
 	first := Caller{UserID: 11, LoopForgeSession: firstSession}
 	second := Caller{UserID: 22, LoopForgeSession: secondSession}
@@ -131,6 +122,57 @@ func TestCatalogMySQL84(t *testing.T) {
 		if !strings.Contains(body, `"defaultMachineId":"`+tc.id+`"`) || strings.Contains(body, `"id":"`+tc.denied+`"`) ||
 			strings.Contains(body, `"state":"selectable"`) {
 			t.Fatalf("persistent personal projection: %s", body)
+		}
+	}
+}
+
+func catalogMySQLNative(t *testing.T) *LoopForge {
+	t.Helper()
+	return browserNative(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case currentSessionPath:
+			cookie, err := r.Cookie(authCookieName)
+			if err != nil {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			switch cookie.Value {
+			case firstSession:
+				writeBrowserIdentity(w, 11)
+			case secondSession:
+				writeBrowserIdentity(w, 22)
+			default:
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+		case "/api/runners?mine=1":
+			_, _ = w.Write([]byte(runnersJSON))
+		case "/api/projects":
+			_, _ = w.Write([]byte("[" + projectJSON + "]"))
+		default:
+			serveFixture(w, r)
+		}
+	})
+}
+
+func TestCatalogMySQLBrowserFixture(t *testing.T) {
+	project, repo := "development", "repository"
+	store := &memoryCatalog{
+		rows:     []productRecord{{ID: "demo", Name: "持久化产品", ProjectID: &project, RepositoryID: &repo}},
+		ids:      map[int64][]string{11: {"offline"}, 22: {"other"}},
+		defaults: map[int64]string{11: "offline", 22: "other"},
+	}
+	c := &StoredCatalog{store: store, upstream: catalogMySQLNative(t)}
+	if got := browserProducts(t, c, 200); got != `{"products":[{"id":"demo","name":"持久化产品"}]}` {
+		t.Fatalf("fixture product list: %s", got)
+	}
+	for _, tc := range []struct{ token, want, other string }{
+		{firstSession, "offline", "other"},
+		{secondSession, "other", "offline"},
+	} {
+		resp := browserRequest(t, c.BrowserHandler(), "agentflow_user="+tc.token, 200)
+		body := resp.Body.String()
+		if !strings.Contains(body, `"defaultMachineId":"`+tc.want+`"`) || strings.Contains(body, `"id":"`+tc.other+`"`) {
+			t.Fatalf("fixture returned the wrong personal binding: %s", body)
 		}
 	}
 }

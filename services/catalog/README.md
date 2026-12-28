@@ -48,10 +48,13 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 ## MySQL 8.4 定向验收
 
-合成测试默认跳过 `TestCatalogMySQL84`。独立验收使用获准的、空的专用 MySQL 8.4 schema，名称须以 `tiyloop_catalog_test_` 开头。通过现有方式在进程环境提供 `TIYLOOP_CATALOG_TEST_MYSQL_DSN` 和完全一致的 `TIYLOOP_CATALOG_TEST_MYSQL_SCHEMA`，关闭 DSN 的 `multiStatements`。在此模块运行 `go test -mod=readonly -count=1 -v -run '^TestCatalogMySQL84
+合成测试默认跳过 `TestCatalogMySQL84`。独立验收使用获准的、空的专用 MySQL 8.4 schema，名称须以 `tiyloop_catalog_test_` 开头。通过现有方式在进程环境提供 `TIYLOOP_CATALOG_TEST_MYSQL_DSN` 和完全一致的 `TIYLOOP_CATALOG_TEST_MYSQL_SCHEMA`，关闭 DSN 的 `multiStatements`。在此模块运行。
 
-在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。本机契约测试连通浏览器装配与 LoopForge HTTP 夹具。真实入口、真实绑定数据、机器就绪和需求派发须随候选联验。
- .`。测试核对数据库和版本后才迁移，随后保留测试表与样例行供验收。复测选用另一个已授权的空测试专库。
+```powershell
+go test -mod=readonly -count=1 -v -run '^TestCatalogMySQL84$' .
+```
+
+测试核对数据库和版本后才迁移，随后保留测试表与样例行供验收。复测选用另一个已授权的空测试专库。
 
 ## 本机验证
 
