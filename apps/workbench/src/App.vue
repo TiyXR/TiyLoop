@@ -2,6 +2,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { ElDialog, ElDrawer } from 'element-plus'
 import { Check, ChevronRight, House, Inbox, Laptop, Menu, Monitor, Moon, PanelLeftOpen, Search, Sun, X } from '@lucide/vue'
+import CatalogDialog from './CatalogDialog.vue'
+import DemoSession from './DemoSession.vue'
+import { repositories, type Panel } from './catalog'
 import Sidebar from './Sidebar.vue'
 import Composer from './Composer.vue'
 import Tasks from './Tasks.vue'
@@ -20,7 +23,22 @@ const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
 const project = shallowRef<Project | null>(products[0].projects[0])
 const page = ref<Page>('tasks')
-const selectedLines = ref<Record<string, Line>>({})
+const panel = ref<Panel>()
+const session = ref(false)
+const pendingPanel = ref<Panel>()
+function openPanel(target: Panel) {
+  if (!mobileMenu.value) {
+    panel.value = target
+    return
+  }
+  pendingPanel.value = target
+  mobileMenu.value = false
+}
+function afterMenu() {
+  if (pendingPanel.value) panel.value = pendingPanel.value
+  pendingPanel.value = undefined
+}
+const selectedLines = ref<Record<string, Line>>(Object.create(null))
 const line = computed(() => product.value && (selectedLines.value[product.value.name] ?? product.value.lines[0]))
 const busy = computed(() => product.value && line.value && lineActivity(product.value, line.value))
 const scopeKey = computed(() => product.value ? draftKey(product.value, project.value, line.value ?? undefined) : '')
@@ -61,6 +79,7 @@ function resizeSide(e: PointerEvent) {
   }
 }
 function screenChange() {
+  if (!smallScreen.matches) afterMenu()
   small.value = smallScreen.matches
   mobileMenu.value = false
 }
@@ -147,6 +166,7 @@ async function search() {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (session.value || panel.value) return
   if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value) {
     e.preventDefault()
@@ -237,7 +257,7 @@ function afterResume(task: Task) {
 </script>
 
 <template>
-  <div class="workbench" :style="{ '--side': width + 'px' }">
+  <div class="workbench" :inert="session" :style="{ '--side': width + 'px' }">
     <nav class="rail" aria-label="全局导航">
       <button class="logo" aria-label="返回平台" @click="visit('products')">
         <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
@@ -258,7 +278,7 @@ function afterResume(task: Task) {
     </nav>
     <aside v-if="!small && !folded" class="sidebar">
       <Sidebar :page="page" :product="product" :project="project" :mobile="false"
-        @page="visit" @select="select" @close="folded = true" />
+        @panel="openPanel" @page="visit" @select="select" @close="folded = true" />
       <div class="resize" role="separator" aria-label="调整侧栏宽度" aria-orientation="vertical"
         tabindex="0" :aria-valuenow="width" :aria-valuemin="238" :aria-valuemax="380"
         @pointerdown="($event.currentTarget as HTMLElement).setPointerCapture($event.pointerId)"
@@ -279,13 +299,15 @@ function afterResume(task: Task) {
             <ChevronRight /><button @click="select(product, project)">{{ project.name }}</button>
           </template>
         </nav>
-        <span class="preview" title="仅使用示例数据，刷新后恢复">交互演示</span>
+        <button class="preview" title="首次设置与登录，刷新后恢复示例" @click="session = true">演示账号</button>
         <button v-if="small" class="icon-btn" aria-label="搜索任务" @click="search"><Search /></button>
       </header>
       <main ref="content">
         <div class="canvas">
           <div class="heading">
             <h1>{{ title }}</h1>
+            <button v-if="page === 'products'" class="primary" @click="openPanel('product')">新建产品</button>
+            <button v-if="page === 'projects'" class="primary" @click="openPanel('project')">新建项目</button>
             <nav v-if="product && (small || folded)" aria-label="产品快捷入口">
               <button v-if="page !== 'features'" @click="visit('features')">需求开发</button>
               <button v-if="page !== 'releases'" @click="visit('releases')">版本管理</button>
@@ -298,7 +320,13 @@ function afterResume(task: Task) {
             {{ busy }}<template v-if="supportsLineLock">，完成后自动解锁</template>
           </p>
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
-            <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
+            <p v-if="project && !project.machines.length" class="notice">
+              请先登记现场机器，再报告问题。<button class="text-link" @click="visit('machines')">去登记</button>
+            </p>
+            <p v-else-if="page === 'features' && product && !repositories.has(product)" class="notice">
+              尚未关联代码仓库。<button class="text-link" @click="openPanel('repository')">关联仓库</button>
+            </p>
+            <Composer v-else-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
               :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
               :locked="!project && !!busy" @manage="visit('resources')" @submit="create" />
             <div v-if="searchOpen" class="search-box">
@@ -322,10 +350,10 @@ function afterResume(task: Task) {
         </div>
       </main>
     </div>
-    <ElDrawer v-if="small" v-model="mobileMenu" direction="ltr" size="min(320px, 92%)" title="导航"
+    <ElDrawer v-if="small" v-model="mobileMenu" @closed="afterMenu" direction="ltr" size="min(320px, 92%)" title="导航"
       :with-header="false" class="mobile-nav">
       <Sidebar :page="page" :product="product" :project="project" mobile
-        @page="visit" @select="select" @close="mobileMenu = false" />
+        @panel="openPanel" @page="visit" @select="select" @close="mobileMenu = false" />
       <div class="mobile-actions">
         <button class="side-link" @click="visit('inbox')"><Inbox />待我处理</button>
         <button class="side-link" @click="dark = !dark"><Sun v-if="dark"/><Moon v-else />{{ dark ? '浅色模式' : '深色模式' }}</button>
@@ -349,4 +377,6 @@ function afterResume(task: Task) {
       </template>
     </ElDialog>
   </div>
+  <DemoSession v-if="session" @close="session = false" />
+  <CatalogDialog v-if="panel" :panel="panel" :product="product" :project="project" @select="select" @close="panel = undefined" />
 </template>

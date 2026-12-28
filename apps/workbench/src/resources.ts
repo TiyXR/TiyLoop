@@ -42,6 +42,22 @@ for (const machine of inventory) {
   if (machine.id !== 'build' && machine.id !== 'spare') machine.binding = initialSettings(machine)
 }
 export const machines = reactive(inventory.filter(m => m.owner === developer.id))
+export const registration = ref<'idle' | 'waiting' | 'desktop' | 'account' | 'ready'>('idle')
+
+export function registerExample() {
+  if (registration.value !== 'idle') return
+  registration.value = 'waiting'
+  window.setTimeout(() => { registration.value = 'desktop' }, 1100)
+  window.setTimeout(() => { registration.value = 'account' }, 2200)
+  window.setTimeout(() => {
+    machines.push({
+      owner: developer.id, id: 'local', name: '本地工作站', online: true,
+      accounts: ['Codex · 研发'], disks: [disk('D', 120, 0)],
+    })
+    registration.value = 'ready'
+  }, 3300)
+}
+
 export const defaultId = ref('dev')
 
 export function available(disk: Volume, limit: number) {
