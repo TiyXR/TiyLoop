@@ -1,6 +1,7 @@
 package task
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -124,10 +125,10 @@ func (s service) actor(c *gin.Context) (Identity, bool) {
 	return Identity{}, false
 }
 
-func decodeInput(c *gin.Context, input *Input) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
+func decodeInput(body json.RawMessage, input *Input) bool {
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(input); err != nil || decoder.Decode(new(any)) != io.EOF {
+	if err := decoder.Decode(input); err != nil {
 		return false
 	}
 	input.Description = strings.TrimSpace(input.Description)
@@ -147,6 +148,29 @@ func decodeInput(c *gin.Context, input *Input) bool {
 		}
 	}
 	return true
+}
+
+func decodeRecovery(fields map[string]json.RawMessage) (continueIfUnsent, valid bool) {
+	var mode string
+	if json.Unmarshal(fields["mode"], &mode) != nil || mode != "recover" {
+		return false, false
+	}
+	for key, value := range fields {
+		switch key {
+		case "mode":
+		case "continueIfUnsent":
+			switch string(value) {
+			case "true":
+				continueIfUnsent = true
+			case "false":
+			default:
+				return false, false
+			}
+		default:
+			return false, false
+		}
+	}
+	return continueIfUnsent, true
 }
 
 func (s service) authorize(c *gin.Context, who Identity, product string, write bool) (catalogContext, bool) {
@@ -182,8 +206,25 @@ func (s service) submit(c *gin.Context) {
 		return
 	}
 	product, key := c.Param("productId"), c.GetHeader("Idempotency-Key")
+	var body json.RawMessage
+	var fields map[string]json.RawMessage
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
+	if !segment(product) || !keyPattern.MatchString(key) || decoder.Decode(&body) != nil ||
+		decoder.Decode(new(any)) != io.EOF || json.Unmarshal(body, &fields) != nil || fields == nil {
+		fail(c, http.StatusBadRequest, "invalid_submission")
+		return
+	}
+	if _, recovering := fields["mode"]; recovering {
+		continueIfUnsent, valid := decodeRecovery(fields)
+		if !valid {
+			fail(c, http.StatusBadRequest, "invalid_submission")
+			return
+		}
+		s.recoverSubmission(c, who, product, key, continueIfUnsent)
+		return
+	}
 	var input Input
-	if !segment(product) || !keyPattern.MatchString(key) || !decodeInput(c, &input) {
+	if !decodeInput(body, &input) {
 		fail(c, http.StatusBadRequest, "invalid_submission")
 		return
 	}
@@ -201,39 +242,60 @@ func (s service) submit(c *gin.Context) {
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
-	status := http.StatusCreated
 	if row.ID != id {
 		if !reflect.DeepEqual(row.Data.Request, input) {
 			fail(c, http.StatusConflict, "submission_key_conflict")
 			return
 		}
-		status = http.StatusOK
-		if !row.Data.awaitingUnsentRetry(s.now()) {
-			s.reply(c, status, row)
-			return
-		}
-		// Take over only an expired submission without a persisted native write.
-		// Advancing the revision also prevents an old submitter from writing.
-		retry := row
-		retry.Data.NextCheck = s.now().Add(pendingSubmissionWindow)
-		if !s.save(ctx, &retry) {
-			saved, err := s.store.find(ctx, row.ID)
-			if err != nil {
-				fail(c, http.StatusServiceUnavailable, "task_unavailable")
-				return
-			}
-			s.reply(c, status, saved)
-			return
-		}
-		row = retry
+		s.reply(c, http.StatusOK, row)
+		return
 	}
 	s.start(ctx, who, scope, row)
-	saved, err := s.store.find(ctx, row.ID)
+	s.replySaved(c, http.StatusCreated, row.ID)
+}
+
+func (s service) recoverSubmission(c *gin.Context, who Identity, product, key string, continueIfUnsent bool) {
+	ctx := c.Request.Context()
+	row, err := s.store.findSubmission(ctx, who.Actor, product, key)
+	if errors.Is(err, errMissing) {
+		fail(c, http.StatusNotFound, "task_not_found")
+		return
+	}
 	if err != nil {
 		fail(c, http.StatusServiceUnavailable, "task_unavailable")
 		return
 	}
-	c.Header("Location", taskURL(row.ID))
+	scope, ok := s.authorize(c, who, product, false)
+	if !ok {
+		return
+	}
+	if !continueIfUnsent || !row.Data.awaitingUnsentRetry(s.now()) {
+		s.reply(c, http.StatusOK, s.refresh(ctx, who, row))
+		return
+	}
+	if !scope.CanDevelop {
+		fail(c, http.StatusForbidden, "development_forbidden")
+		return
+	}
+	// Claim the original row before resuming. The revision fences an older
+	// submitter as well as another recovery of the same submission.
+	row.Data.NextCheck = s.now().Add(pendingSubmissionWindow)
+	if s.save(ctx, &row) {
+		s.start(ctx, who, scope, row)
+	}
+	s.replySaved(c, http.StatusOK, row.ID)
+}
+
+func (s service) replySaved(c *gin.Context, status int, id string) {
+	ctx := c.Request.Context()
+	saved, err := s.store.find(ctx, id)
+	if err != nil {
+		fail(c, http.StatusServiceUnavailable, "task_unavailable")
+		return
+	}
+	if status == http.StatusCreated {
+		c.Header("Location", taskURL(id))
+	}
 	s.reply(c, status, saved)
 }
 

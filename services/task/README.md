@@ -1,6 +1,6 @@
 # Task 服务｜R02 单条需求
 
-[OpenAPI 契约](openapi.yaml)固定工作台提交和原单回查接口。表单中的 `executionBindingId` 取当前产品研发上下文中本人选中的 `machines[].id`。未指定时由 Task 重新查询 Catalog 并使用有效的个人默认机。合成来源 `source=demo` 保留原单并阻断真实派发。工作台为同一次提交保留 `Idempotency-Key` 和原正文。取得返回的 `id` 和 `url` 后，刷新及查看进度只使用这个 URL。
+[OpenAPI 契约](openapi.yaml)固定工作台提交和原单回查接口。表单中的 `executionBindingId` 取当前产品研发上下文中本人选中的 `machines[].id`。未指定时由 Task 重新查询 Catalog 并使用有效的个人默认机。合成来源 `source=demo` 保留原单并阻断真实派发。工作台仅持久化产品 ID、`Idempotency-Key` 和已知的业务 ID。取得业务 ID 后，通过返回的 `url` 刷新进度。
 
 `201` 表示业务记录已保存，`200` 可返回同一记录。界面以 `status` 和可选的 `blocker`、`result.summary` 呈现进度。服务器每次重新核对产品权限，并且只使用原操作者的委托刷新原生状态。`unknown` 表示正在核对，`blocked` 表示当前无法继续，`passed` 只表示本次只读需求通过。任务结果无发版资格。初始开发输入、原生 ID 和实际检查引用保存在 Task 数据库，通过同一业务 ID 关联。
 
@@ -12,7 +12,9 @@ Task 在当前用户范围查询 Catalog 的 `/api/catalog/v1/products/{productI
 
 验证基线由服务端 `VerifyReadOnly` 随获准的固定样例提供，包含原目标维护线上的四段版本和核准的 Git 提交。工作台只提交 `maintenanceLine`，收到 `startVersion` 后可展示。只读验证模板通过当前结果节点和尝试的 JSON 制品提供实际检出的 `startCommit`、`exitCode` 和 `summary`。Task 核对原生 Issue、Task、Run、项目、工作流版本、机器及操作者，再与核准的起始提交比对并检查退出码。 [上游 OpenAPI](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/openapi.yaml) · [运行与制品](https://github.com/Tencent/LoopForge/blob/v0.4.6/docs/api/orchestration.md)
 
-业务单已保存但初始提交超过 30 秒仍无原生写入登记时，GET 显示 `blocked/submission_not_dispatched`。工作台可提示「尚未派发，继续提交」。经重新核权的原操作者可使用原键和原正文提交，继续使用同一业务 ID。服务端条件更新保证只有一个请求接手。GET 只回查。
+首次提交回执丢失时，向同一 POST 路径发送 `{"mode":"recover"}`，附原提交键。Task 按已核验的操作者、产品和键查原单，查无或不可见返回 `404 task_not_found`。切换会话后保留待核对状态，切回原账号即可再次核对。普通同键重复提交只返回已有原单。
+
+业务单已保存但初始提交超过 30 秒仍无原生写入登记时，GET 显示 `blocked/submission_not_dispatched`。原操作者明确点击「继续提交」后，向同一 POST 路径发送 `{"mode":"recover","continueIfUnsent":true}`，附原提交键。Task 重新核对权限并从原单读取正文，条件更新只允许一个请求接手。查回和继续都沿用原业务 ID。
 
 每次原生写入前保存阶段。创建 Issue 回执丢失时按既定 Issue ID 查，确认 Issue 后显示尚未派发。派发回执丢失时查同一 Issue 的运行列表，再通过 `GET /api/tasks/{id}` 验证 Run 与原生 Task 双向关联，并确认原生 Task 是 `primary/manual`。如果只有后续重跑、关联无法核对或存在多个首次派发候选，原单继续等待核对。原生写入已登记的操作即使使用原键提交，也只返回原 Task。
 

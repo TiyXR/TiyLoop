@@ -27,6 +27,16 @@ func (s *testStore) find(_ context.Context, id string) (record, error) {
 	}
 	return record{}, errMissing
 }
+func (s *testStore) findSubmission(_ context.Context, actor, product, key string) (record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, row := range s.rows {
+		if row.Actor == actor && row.ProductID == product && row.Key == key {
+			return row, nil
+		}
+	}
+	return record{}, errMissing
+}
 func (s *testStore) create(_ context.Context, row record) (record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -52,6 +62,8 @@ func (s *testStore) replace(_ context.Context, row record) (bool, error) {
 const sample = `{"description":"核对样例文件","acceptanceCriteria":["检查甲","检查乙"],"maintenanceLine":"0.1.0"}`
 const submission = "/api/task/v1/products/product-a/requirements"
 const startCommit = "abababababababababababababababababababab"
+const recoverBody = `{"mode":"recover"}`
+const continueBody = `{"mode":"recover","continueIfUnsent":true}`
 
 type fixture struct {
 	api                             http.Handler
@@ -72,6 +84,7 @@ type fixture struct {
 	mu                              sync.Mutex
 	creates, dispatches, preflights atomic.Int32
 	nativeTaskReads                 atomic.Int32
+	aliceReadOnly, bobCanDevelop    atomic.Bool
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -89,8 +102,10 @@ func newFixture(t *testing.T) *fixture {
 			w.WriteHeader(404)
 			return
 		}
+		canDevelop := actor == "authorized-alice" && !f.aliceReadOnly.Load() ||
+			actor == "authorized-bob" && f.bobCanDevelop.Load()
 		fmt.Fprintf(w, `{"source":%q,"productId":"product-a","developmentProject":{"id":"native-project"},"repository":{"id":"native-repo"},"canDevelop":%t,"defaultMachineId":"dev","machines":[{"id":"dev","state":%q,"reason":%q},{"id":"offline","state":"blocked","reason":"offline"}]}`,
-			f.source, actor == "authorized-alice", f.machineState, f.machineReason)
+			f.source, canDevelop, f.machineState, f.machineReason)
 	}))
 	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -312,7 +327,7 @@ func TestUnknownNeverReplaysNativeWrites(t *testing.T) {
 				f.mu.Unlock()
 			}
 			f.clock.Add(31)
-			got := readView(t, perform(reopened, "alice", "GET", item.URL, "", ""), 200)
+			got := readView(t, perform(reopened, "alice", "POST", submission, "key", continueBody), 200)
 			duplicate := readView(t, perform(reopened, "alice", "POST", submission, "key", sample), 200)
 			if got.ID != item.ID || duplicate.ID != item.ID || f.creates.Load() != 1 {
 				t.Fatal("lost original task or repeated create")
@@ -366,20 +381,31 @@ func TestInterruptedBeforeNativeWriteCanRetryOriginalSubmission(t *testing.T) {
 	interrupted := newHandler(interruptedCreate{f.store, cancel}, f.settings, f.now)
 	interrupted.ServeHTTP(httptest.NewRecorder(), request)
 	reopened := newHandler(f.store, f.settings, f.now)
-	saved := readView(t, perform(reopened, "alice", "POST", submission, "key", sample), 200)
+	saved := readView(t, perform(reopened, "alice", "POST", submission, "key", continueBody), 200)
+	if saved.Status != "accepted" || f.creates.Load() != 0 {
+		t.Fatalf("continued before the acceptance window elapsed: %+v", saved)
+	}
 	f.clock.Add(31)
 	pending := readView(t, perform(reopened, "alice", "GET", saved.URL, "", ""), 200)
 	if pending.Status != "blocked" || pending.Blocker != "submission_not_dispatched" ||
 		f.creates.Load() != 0 || f.dispatches.Load() != 0 {
 		t.Fatalf("interrupted task was shown as queued or GET triggered a write: %+v", pending)
 	}
-	if res := perform(reopened, "bob", "POST", submission, "key", sample); res.Code != 403 {
-		t.Fatalf("read-only user resumed submission: HTTP %d", res.Code)
+	for _, body := range []string{sample, recoverBody, `{"mode":"recover","continueIfUnsent":false}`} {
+		got := readView(t, perform(reopened, "alice", "POST", submission, "key", body), 200)
+		if got.ID != saved.ID || got.Blocker != "submission_not_dispatched" || f.creates.Load() != 0 {
+			t.Fatalf("original POST or lookup started execution: %+v", got)
+		}
 	}
+	f.aliceReadOnly.Store(true)
+	if res := perform(reopened, "alice", "POST", submission, "key", continueBody); res.Code != 403 {
+		t.Fatalf("read-only original actor resumed submission: HTTP %d", res.Code)
+	}
+	f.aliceReadOnly.Store(false)
 	var calls sync.WaitGroup
 	replies := make([]*httptest.ResponseRecorder, 4)
 	for i := range replies {
-		calls.Go(func() { replies[i] = perform(reopened, "alice", "POST", submission, "key", sample) })
+		calls.Go(func() { replies[i] = perform(reopened, "alice", "POST", submission, "key", continueBody) })
 	}
 	calls.Wait()
 	for _, res := range replies {
@@ -390,6 +416,49 @@ func TestInterruptedBeforeNativeWriteCanRetryOriginalSubmission(t *testing.T) {
 	after := readView(t, perform(reopened, "alice", "GET", saved.URL, "", ""), 200)
 	if after.Status != "running" || f.creates.Load() != 1 || f.preflights.Load() != 1 || f.dispatches.Load() != 1 {
 		t.Fatalf("expected exactly one execution on the original task: %+v", after)
+	}
+}
+
+func TestRecoveryAfterAccountChangeNeverCreatesAnotherTask(t *testing.T) {
+	f := newFixture(t)
+	f.bobCanDevelop.Store(true)
+	// Submit as Alice, then discard the response as a browser would on disconnect.
+	perform(f.api, "alice", "POST", submission, "original-key", sample)
+	ctx := context.Background()
+	original, err := f.store.findSubmission(ctx, "alice", "product-a", "original-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scenario := range []struct{ actor, path, key, body string }{
+		{"bob", submission, "original-key", recoverBody},
+		{"bob", submission, "original-key", continueBody},
+		{"alice", strings.Replace(submission, "product-a", "product-b", 1), "original-key", recoverBody},
+		{"alice", submission, "missing-key", continueBody},
+	} {
+		res := perform(f.api, scenario.actor, "POST", scenario.path, scenario.key, scenario.body)
+		if res.Code != 404 || strings.TrimSpace(res.Body.String()) != `{"code":"task_not_found"}` {
+			t.Fatalf("unexpected recovery response for %+v: %d %s", scenario, res.Code, res.Body)
+		}
+	}
+	for _, body := range []string{
+		`{"mode":"recover","actor":"alice"}`,
+		`{"mode":"recover","description":"替换原正文"}`,
+		`{"mode":"recover","continueIfUnsent":null}`,
+		`{"mode":"unknown","description":"尝试走新建","maintenanceLine":"0.1.0"}`,
+	} {
+		res := perform(f.api, "bob", "POST", submission, "original-key", body)
+		if res.Code != 400 {
+			t.Fatalf("invalid recovery body was accepted: %d %s", res.Code, res.Body)
+		}
+	}
+	for _, body := range []string{recoverBody, continueBody} {
+		got := readView(t, perform(f.api, "alice", "POST", submission, "original-key", body), 200)
+		if got.ID != original.ID || got.URL != taskURL(original.ID) || got.Status != "running" || got.Description != original.Data.Request.Description {
+			t.Fatalf("original task was not recovered: %+v", got)
+		}
+	}
+	if len(f.store.rows) != 1 || f.creates.Load() != 1 || f.preflights.Load() != 1 || f.dispatches.Load() != 1 {
+		t.Fatal("recovery created or replayed a task")
 	}
 }
 
