@@ -1,0 +1,91 @@
+{
+	admin {$TIYLOOP_ENTRY_ADMIN:off}
+	persist_config off
+	skip_install_trust
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+	storage file_system "{$TIYLOOP_ENTRY_STORAGE}"
+}
+
+(strip_browser_identity) {
+	header_up -Authorization
+	header_up -Staffname
+	header_up -X-Staff-Name
+	header_up -X-AgentFlow-Gateway-Secret
+	header_up -X-User-Id
+}
+
+{$TIYLOOP_ENTRY_SITE} {
+	bind 127.0.0.1
+	tls internal
+	header >Cache-Control "no-store"
+
+	@workbench expression `{http.request.method} == 'GET' && {http.request.uri} == '/'`
+	handle @workbench {
+		root * "{$TIYLOOP_ENTRY_ROOT}"
+		file_server {
+			index index.html
+		}
+	}
+
+	@auth expression `{http.request.method} == 'POST' && {http.request.uri} in ['/api/auth/password', '/api/auth/logout']`
+	handle @auth {
+		@otherOrigin expression `{http.request.header.Origin} != {env.TIYLOOP_ENTRY_SITE}`
+		respond @otherOrigin 403
+
+		reverse_proxy {$TIYLOOP_ENTRY_NATIVE} {
+			header_up Host {hostport}
+			import strip_browser_identity
+
+			@nativeOk status 200
+			handle_response @nativeOk {
+				route {
+					copy_response_headers {
+						include Set-Cookie
+					}
+					respond 200
+				}
+			}
+
+			@nativeRejected status 400 401 403 429
+			handle_response @nativeRejected {
+				respond "" {rp.status_code}
+			}
+
+			handle_response {
+				respond 503
+			}
+		}
+	}
+
+	@catalog expression `{http.request.method} == 'GET' && ({http.request.uri} == '/api/catalog/v1/products' || ({env.TIYLOOP_ENTRY_PRODUCT_ID}.matches('^[A-Za-z0-9_-]+$') && {http.request.uri} == '/api/catalog/v1/products/' + {env.TIYLOOP_ENTRY_PRODUCT_ID} + '/development-context'))`
+	handle @catalog {
+		@foreignRead expression `{http.request.header.Origin} != '' && {http.request.header.Origin} != {env.TIYLOOP_ENTRY_SITE}`
+		respond @foreignRead 403
+
+		reverse_proxy {$TIYLOOP_ENTRY_CATALOG} {
+			import strip_browser_identity
+
+			@catalogRedirect status 3xx
+			handle_response @catalogRedirect {
+				respond `{"code":"catalog_unavailable"}` 503
+			}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+
+	handle_errors {
+		header Cache-Control "no-store"
+		handle @catalog {
+			respond `{"code":"catalog_unavailable"}` 503
+		}
+		handle {
+			respond 503
+		}
+	}
+}
