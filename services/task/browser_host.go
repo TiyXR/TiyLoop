@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const nativeSessionCookie = "agentflow_user"
+const (
+	nativeSessionCookie = "agentflow_user"
+	expectedActorHeader = "X-TiyLoop-Expected-Actor"
+)
 
 var (
 	errInvalidSession     = errors.New("invalid user session")
@@ -77,10 +80,16 @@ func newBrowserHost(store storage, cfg BrowserHostConfig) (http.Handler, error) 
 			browserError(w, http.StatusServiceUnavailable, "authentication_unavailable")
 			return
 		}
+		if expected := r.Header.Values(expectedActorHeader); len(expected) != 0 &&
+			(len(expected) != 1 || expected[0] != identity.Actor) {
+			browserError(w, http.StatusConflict, "actor_changed")
+			return
+		}
 
 		business := r.Clone(context.WithValue(r.Context(), verifiedIdentityKey{}, identity))
 		business.Header.Del("Cookie")
 		business.Header.Del("Authorization")
+		business.Header.Del(expectedActorHeader)
 		handler.ServeHTTP(w, business)
 	})
 	mux := http.NewServeMux()

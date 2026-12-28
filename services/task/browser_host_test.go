@@ -214,14 +214,15 @@ func fixtureDelegation(t *testing.T, r *http.Request) string {
 	t.Helper()
 	cookies := r.Cookies()
 	if r.Method != http.MethodGet || len(cookies) != 1 || cookies[0].Name != nativeSessionCookie ||
-		r.Header.Get("Authorization") != "" || r.Header.Get("X-User-ID") != "" {
+		r.Header.Get("Authorization") != "" || r.Header.Get("X-User-ID") != "" ||
+		len(r.Header.Values(expectedActorHeader)) != 0 {
 		t.Error("unexpected upstream method, cookie or caller headers")
 		return ""
 	}
 	return cookies[0].Value
 }
 
-func browserFixtureRequest(t *testing.T, host *httptest.Server, method, path, cookie, key, body, origin string) *httptest.ResponseRecorder {
+func browserFixtureRequest(t *testing.T, host *httptest.Server, method, path, cookie, key, body, origin string, expectedActor ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	req, err := http.NewRequest(method, host.URL+path, strings.NewReader(body))
 	if err != nil {
@@ -235,6 +236,9 @@ func browserFixtureRequest(t *testing.T, host *httptest.Server, method, path, co
 	}
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
+	}
+	for _, value := range expectedActor {
+		req.Header.Add(expectedActorHeader, value)
 	}
 	req.Header.Set("Authorization", "Bearer ignored")
 	req.Header.Set("X-User-ID", "11")
