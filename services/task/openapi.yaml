@@ -68,7 +68,7 @@ components:
             required: [code]
             properties:
               code:
-                enum: [invalid_submission, authentication_required, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
+                enum: [invalid_submission, authentication_required, authentication_unavailable, cross_origin_forbidden, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
   schemas:
     Recovery:
       type: object
