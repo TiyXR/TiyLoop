@@ -2,6 +2,24 @@
 
 工作台和 Task 共用 `GET /api/catalog/v1/products/{productId}/development-context`。响应只包含该产品的研发项目、关联仓库、项目写权限、个人默认机与个人研发机。接口字段见 [OpenAPI 契约](openapi.yaml)。
 
+## 独立只读服务
+
+在本模块运行以下命令。
+
+```powershell
+go run -mod=readonly ./cmd/catalog-readhost
+```
+
+独立交付可用 `go build -mod=readonly ./cmd/catalog-readhost`。通过受信宿主为进程传入以下配置。
+
+| 配置 | 用途 |
+| --- | --- |
+| `TIYLOOP_CATALOG_READHOST_LISTEN` | 默认 `127.0.0.1:8082`。独立部署时可指定已有受信入口可达的地址。 |
+| `TIYLOOP_CATALOG_MYSQL_DSN` | 已显式迁移并导入数据的 Catalog MySQL 8.4 专库。使用仅有查询权限的运行账号，DSN 必须指定库名并禁用多语句。 |
+| `TIYLOOP_CATALOG_LOOPFORGE_ORIGIN` | 受信的内部 LoopForge 源站，只填 HTTP 或 HTTPS 源站。 |
+
+服务启动时只核数据库连接，不执行迁移。监听器只提供 `GET /api/catalog/v1/products` 和 `GET /api/catalog/v1/products/{productId}/development-context`。由既有同源入口挂载这两个路径并保留前缀，原生登录及 Cookie 签发仍由认证方负责。服务不读取登录密码，不记录会话、DSN 或原站响应。测试命令为 `go test -mod=readonly -count=1 -v ./cmd/catalog-readhost`，只用本机 HTTP 和 SQL 夹具。
+
 ## 接入
 
 调用 `NewLoopForge` 传入受信的内部源站。浏览器入口将 `NewBrowserHandler(lookup, upstream)` 返回的 `http.Handler` 挂到受信的同源业务路由，保留完整路径。站点继续负责原生登录 Cookie 的签发与退出。
