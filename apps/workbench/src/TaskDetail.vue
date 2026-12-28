@@ -40,8 +40,9 @@ defineEmits<{ close: []; action: [task: Task] }>()
         <h3>处理经过</h3>
         <ul class="timeline">
           <li v-for="(step, i) in task.progress" :key="i">
-            <i v-if="task.state === 'working' && i === task.progress.length - 1" class="live-step"></i>
-            <Check v-else />{{ step }}
+            <Check v-if="task.state === 'done' && i === task.progress.length - 1" />
+            <i v-else class="step" :class="{ live: task.state === 'working' && i === task.progress.length - 1 }"></i>
+            {{ step }}
           </li>
         </ul>
       </section>

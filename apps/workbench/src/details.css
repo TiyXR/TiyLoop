@@ -31,7 +31,8 @@
 .filename, .timeline li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
 .filename svg { color: var(--muted); }
 .timeline svg { color: var(--good); width: 16px; }
-.live-step { width: 10px; height: 10px; margin: 0 3px; background: var(--info); border-radius: 50%; }
+.timeline .step { flex: none; width: 7px; height: 7px; margin: 0 4.5px; background: var(--dim); border-radius: 50%; }
+.timeline .step.live { background: var(--info); }
 .el-dialog.selection { --el-dialog-border-radius: 18px; padding: 0; }
 .selection .el-dialog__header { border-bottom: none; padding: 20px 22px 0; }
 .selection .el-dialog__body { padding: 6px 24px 0; color: var(--body); }

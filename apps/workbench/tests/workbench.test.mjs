@@ -93,6 +93,12 @@ test('范围切换不串草稿，失败可重试，搜索后能重新找到任�
   await button('重新处理').click()
   const title = '拣货单上的库位顺序不正确'
   await row(title).getByText('正在调查').waitFor()
+  await button('查看详情，' + title).click()
+  const pastFailure = page.getByRole('listitem').filter({hasText: '跨区域的库位仍然排在一起'})
+  await pastFailure.waitFor()
+  assert.equal(await pastFailure.locator('svg').count(), 0)
+  await button('关闭详情').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await button('杭州中心仓').click()
   assert.equal(await box('描述问题').inputValue(), '未提交的草稿')
   await page.keyboard.press('Control+k')
