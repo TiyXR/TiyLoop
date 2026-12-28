@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Building2, Check, ChevronRight, CircleDot, ClipboardList, Folder, Folders, History,
+import type { Panel } from './catalog'
+import { BookOpen, Settings, Building2, Check, ChevronRight, CircleDot, ClipboardList, Folder, Folders, History,
   Laptop, LayoutGrid, ListChecks, Monitor, Package, PanelLeftClose, ShoppingBag, Warehouse } from '@lucide/vue'
 import { products, type Page, type Product, type Project } from './demo'
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   mobile: boolean
 }>()
 const emit = defineEmits<{
+  panel: [target: Panel]
   close: []
   page: [key: Page]
   select: [product: Product, project?: Project]
@@ -56,6 +58,7 @@ function toggle(name: string) {
         class="side-link" @click="emit('page', link.key)">
         <component :is="link.icon" />{{ link.text }}
       </button>
+      <button class="side-link" @click="emit('panel', 'settings')"><Settings />项目设置</button>
     </nav>
     <nav :aria-label="product ? '产品业务' : '平台业务'" class="side-section">
       <h2>{{ product ? '产品 · ' + product.name : '平台' }}</h2>
@@ -63,6 +66,10 @@ function toggle(name: string) {
         class="side-link" @click="emit('page', link.key)">
         <component :is="link.icon" />{{ link.text }}
       </button>
+      <template v-if="!project">
+        <button v-if="product" class="side-link" @click="emit('panel', 'repository')"><BookOpen />代码仓库</button>
+        <button class="side-link" @click="emit('panel', 'settings')"><Settings />{{ product ? '产品设置' : '全局设置' }}</button>
+      </template>
     </nav>
     <nav aria-label="产品与项目" class="side-section catalog">
       <h2>产品与项目</h2>
@@ -79,8 +86,8 @@ function toggle(name: string) {
         </div>
         <div v-if="expanded.has(group.name)" class="project-links">
           <button v-for="site in group.projects" :key="site.name" class="project-link"
-            :aria-current="project?.name === site.name ? 'location' : undefined" @click="emit('select', group, site)">
-            <Folder /><span>{{ site.name }}</span><Check v-if="project?.name === site.name" class="current-check" />
+            :aria-current="project === site ? 'location' : undefined" @click="emit('select', group, site)">
+            <Folder /><span>{{ site.name }}</span><Check v-if="project === site" class="current-check" />
           </button>
         </div>
       </div>

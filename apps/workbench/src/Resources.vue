@@ -89,7 +89,7 @@ function remove() {
       <button class="icon-btn" aria-label="关闭设置" @click="editing = undefined"><X /></button>
     </template>
     <form v-if="editing && config" id="machine-settings" class="settings" @submit.prevent="save">
-      <p class="detail-path">{{ developer.name }} · 本地开发与测试</p>
+      <p class="detail-path">{{ developer.name }} · 后台可用 · 桌面可用 · 账号就绪</p>
       <label>AI 账号
         <select v-model="config.account">
           <option v-for="account in editing.accounts" :key="account">{{ account }}</option>

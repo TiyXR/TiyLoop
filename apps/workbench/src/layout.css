@@ -49,7 +49,9 @@
 .breadcrumbs button { white-space: nowrap; max-width: 26vw; overflow: hidden; text-overflow: ellipsis; padding: 4px; }
 .breadcrumbs button:last-child { color: var(--ink); font-weight: 550; }
 .breadcrumbs button:hover { color: var(--highlight); }
-.preview { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 12px; line-height: 22px; }
+.business-list li > button, .product-btn, .project-link, .side-section h2 { overflow-wrap: anywhere; min-width: 0; }
+.preview:hover { color: var(--highlight); }
+.preview { min-height: 36px; margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 12px; line-height: 22px; }
 main { flex: 1; margin-bottom: 12px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .canvas { width: min(100% - 100px, 852px); margin: 0 auto; padding: clamp(32px, 5.6vh, 68px) 0 64px; }
 .heading { margin-bottom: 21px; }
