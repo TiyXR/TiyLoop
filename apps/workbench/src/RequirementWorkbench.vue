@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Moon, Sun } from '@lucide/vue'
 import Composer from './Composer.vue'
 import TaskDetail from './TaskDetail.vue'
@@ -10,6 +10,7 @@ import {
 } from './requirement-api'
 
 const { scope } = defineProps<{ scope: ProductScope }>()
+const emit = defineEmits<{ scopeDenied: [message: string] }>()
 const drafts = new Map<string, Draft>()
 const storageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
 interface SavedSubmission {
@@ -45,6 +46,11 @@ const checking = ref(false)
 const uncertain = ref(false)
 const notice = ref('')
 let readRevision = 0
+let disposed = false
+onUnmounted(() => {
+  disposed = true
+  readRevision++
+})
 const dark = ref(false)
 try { dark.value = localStorage.getItem('tiyloop.theme') === 'dark' } catch { /* Theme stays in memory. */ }
 watch(dark, value => {
@@ -87,6 +93,7 @@ function applyReadDenial(error: ApiError, message = error.message) {
     context.value = undefined
     contextError.value = message
     invalidateRead(message)
+    emit('scopeDenied', message)
   } else {
     hideTask()
     notice.value = message
@@ -106,7 +113,10 @@ async function loadContext() {
     if (revision !== readRevision) return
     context.value = undefined
     contextError.value = error instanceof Error && !(error instanceof TypeError) && !(error instanceof DOMException) ? error.message : '暂无法核对研发范围'
-    if (deniesAccess(error)) invalidateRead(error.message)
+    if (deniesAccess(error)) {
+      invalidateRead(error.message)
+      emit('scopeDenied', error.message)
+    }
   } finally {
     loadingContext.value = false
   }
@@ -167,7 +177,7 @@ async function submit(draft: Draft, accepted: () => void) {
   notice.value = ''
   try {
     await loadContext()
-    if (contextError.value) return
+    if (disposed || contextError.value) return
     const machine = context.value?.machines.find(m => m.id === executionBindingId)
     if (!context.value?.canDevelop || !machine || machine.reason) {
       notice.value = '执行条件已变化，请核对所选执行机'
@@ -190,6 +200,7 @@ async function submit(draft: Draft, accepted: () => void) {
     try {
       result = await submitRequirement(scope, key, input)
     } catch (error) {
+      if (disposed) return
       if (error instanceof ApiError && error.rejectedBeforeSubmission) {
         try {
           sessionStorage.removeItem(storageKey)
@@ -198,6 +209,11 @@ async function submit(draft: Draft, accepted: () => void) {
           uncertain.value = true
         }
         notice.value = error.message
+        if (error.status === 401 || error.code === 'product_not_found') {
+          invalidateRead(error.message)
+          emit('scopeDenied', error.message)
+          return
+        }
         await loadContext()
       } else {
         uncertain.value = true
@@ -205,6 +221,7 @@ async function submit(draft: Draft, accepted: () => void) {
       }
       return
     }
+    if (disposed) return
     receive(result, key)
     accepted()
   } finally {
