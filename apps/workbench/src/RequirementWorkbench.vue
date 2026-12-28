@@ -44,6 +44,7 @@ const submitting = ref(false)
 const checking = ref(false)
 const uncertain = ref(false)
 const notice = ref('')
+let readRevision = 0
 const dark = ref(false)
 try { dark.value = localStorage.getItem('tiyloop.theme') === 'dark' } catch { /* Theme stays in memory. */ }
 watch(dark, value => {
@@ -60,36 +61,73 @@ const verification = computed(() => ({
       scope.source === 'demo' ? '当前使用合成接口，提交已停用' :
       !context.value.machines.length ? '请先绑定本地执行机' : undefined),
 }))
-const canRecover = computed(() => scope.source === 'live' && !!context.value && !!submissionKey.value)
-const canContinue = computed(() => canRecover.value && context.value?.canDevelop &&
+const canRecover = computed(() => scope.source === 'live' && !!submissionKey.value)
+const canContinue = computed(() => canRecover.value && !loadingContext.value && context.value?.canDevelop &&
   task.value?.submissionNotDispatched && !notice.value)
 const subject = computed(() => task.value?.description.split('\n').find(line => line.trim())?.trim() ?? '')
 
+function hideTask() {
+  task.value = undefined
+  detail.value = false
+}
+
+function invalidateRead(message: string) {
+  // Ignore any task response already in flight when access is denied.
+  readRevision++
+  hideTask()
+  notice.value = message
+}
+
+function deniesAccess(error: unknown): error is ApiError {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status)
+}
+
+function applyReadDenial(error: ApiError, message = error.message) {
+  if (error.status === 401) {
+    context.value = undefined
+    contextError.value = message
+    invalidateRead(message)
+  } else {
+    hideTask()
+    notice.value = message
+  }
+}
+
 async function loadContext() {
   if (loadingContext.value) return
+  const revision = readRevision
   loadingContext.value = true
   try {
-    context.value = await getContext(scope)
+    const next = await getContext(scope)
+    if (revision !== readRevision) return
+    context.value = next
     contextError.value = ''
   } catch (error) {
+    if (revision !== readRevision) return
     context.value = undefined
     contextError.value = error instanceof Error && !(error instanceof TypeError) && !(error instanceof DOMException) ? error.message : '暂无法核对研发范围'
+    if (deniesAccess(error)) invalidateRead(error.message)
   } finally {
     loadingContext.value = false
   }
 }
 
 async function refresh() {
-  if (!context.value || !taskId.value || checking.value) return
+  if (scope.source !== 'live' || !taskId.value || checking.value) return
+  const revision = readRevision
   checking.value = true
   try {
-    task.value = await getRequirement(scope, taskId.value)
+    const result = await getRequirement(scope, taskId.value)
+    if (revision !== readRevision) return
+    task.value = result
     notice.value = ''
   } catch (error) {
-    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-      task.value = undefined
-      detail.value = false
-      notice.value = error.message
+    if (revision !== readRevision) return
+    if (deniesAccess(error)) {
+      applyReadDenial(error)
+    } else if (error instanceof ApiError && [409, 503].includes(error.status)) {
+      hideTask()
+      notice.value = '暂无法确认原单读权，请稍后刷新状态'
     } else {
       notice.value = task.value ? '本次回查失败，保留上次核对结果' : '暂无法核对原任务，请稍后刷新状态'
     }
@@ -98,7 +136,7 @@ async function refresh() {
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   try {
     const stored = sessionStorage.getItem(storageKey)
     if (stored !== null) {
@@ -110,8 +148,8 @@ onMounted(async () => {
     }
   } catch { /* Keep unrecognized stored submissions locked. */ }
   if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + (submissionKey.value ? '' : recoveryHint)
-  await loadContext()
-  if (context.value) await refresh()
+  void loadContext()
+  void refresh()
 })
 
 async function submit(draft: Draft, accepted: () => void) {
@@ -190,14 +228,16 @@ async function recover(continueIfUnsent = false) {
   if (!canRecover.value || submitting.value || checking.value ||
       (continueIfUnsent ? !canContinue.value : !uncertain.value || !!taskId.value)) return
   const key = submissionKey.value
+  const revision = readRevision
   checking.value = true
   try {
-    receive(await recoverRequirement(scope, key, taskId.value || undefined, continueIfUnsent), key)
+    const result = await recoverRequirement(scope, key, taskId.value || undefined, continueIfUnsent)
+    if (revision !== readRevision) return
+    receive(result, key)
   } catch (error) {
-    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-      task.value = undefined
-      detail.value = false
-      notice.value = error.status === 404 ? '当前会话查不到原单，提交结果仍待核对。' : error.message
+    if (revision !== readRevision) return
+    if (deniesAccess(error)) {
+      applyReadDenial(error, error.status === 404 ? '当前会话查不到原单，提交结果仍待核对。' : error.message)
     } else {
       notice.value = '暂无法核对原单，请稍后再查。'
     }
@@ -230,7 +270,7 @@ async function recover(continueIfUnsent = false) {
             @click="recover()">核对原单</button>
           <button v-if="contextError" class="text-link" :disabled="loadingContext || submitting"
             @click="loadContext">重新核对研发范围</button>
-          <section v-if="taskId && context" class="task-list" aria-label="验证任务">
+          <section v-if="scope.source === 'live' && taskId" class="task-list" aria-label="验证任务">
             <ul v-if="task" class="rows">
               <li class="task-row" :class="{ done: task.status === 'passed', failed: task.status === 'failed' }">
                 <button class="task-name" :aria-label="'查看详情，' + subject" @click="detail = true">

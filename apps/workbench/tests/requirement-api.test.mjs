@@ -28,11 +28,16 @@ const record = {
 let browser
 after(async () => (await browser)?.close())
 
-async function open(t, { mode = 'live', width = 1200, reply } = {}) {
+async function open(t, { mode = 'live', width = 1200, stored, reply } = {}) {
   browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
   const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
   const page = await session.newPage()
   page.setDefaultTimeout(4000)
+  if (stored) {
+    await page.addInitScript(({ key, stored }) => {
+      if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, JSON.stringify(stored))
+    }, { key: storageKey, stored })
+  }
   const source = await readFile(process.env.WORKBENCH_PREVIEW ??
     new URL('../../../artifacts/design/workbench/index.html', import.meta.url), 'utf8')
   const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${scope}`)
@@ -161,13 +166,15 @@ for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来�
   })
 }
 
-test('回执丢失后重载无写入，另一会话查无后仍锁定，原会话用同键找回', async t => {
+test('Runner 不可用也能核对原键，另一会话查无后仍锁定，原会话找回同一单', async t => {
   let key
   let actor = 'A'
   let posts = 0
   const { page, button, input, traffic } = await open(t, {
     reply: (route, request, path) => {
-      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === catalog) return posts
+        ? route.fulfill({ status: 503, json: { code: 'catalog_unavailable' } })
+        : route.fulfill({ json: settings })
       if (path === task) return route.fulfill({ json: record })
       posts++
       if (posts === 1) {
@@ -341,4 +348,100 @@ test('只有明确继续才提交恢复动作，保持原键并拒收其他业�
   assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
     ['POST', submit], ['GET', task], ['POST', submit], ['GET', task], ['POST', submit],
   ])
+})
+
+
+test('仓库解绑时初载和手动刷新仍读原单，继续保持不可用', async t => {
+  const stored = { key: 'original-key', id: record.id }
+  const catalogGate = Promise.withResolvers()
+  t.after(catalogGate.resolve)
+  const { page, button, traffic } = await open(t, {
+    stored,
+    reply: async (route, request, path) => {
+      if (path === catalog) {
+        await catalogGate.promise
+        return route.fulfill({ status: 409, json: { code: 'repository_unconfigured' } })
+      }
+      assert.equal(path, task)
+      return route.fulfill({ json: {
+        ...record, status: 'blocked', blocker: 'submission_not_dispatched',
+      } })
+    },
+  })
+  await page.getByText(/尚未派发/).waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  catalogGate.resolve()
+  await button('重新核对研发范围').waitFor()
+  assert.equal(await button('继续提交').count(), 0)
+  await button('查看详情，检查示例配置').click()
+  await page.getByRole('dialog').getByText('读取配置', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  const refreshed = page.waitForResponse(response => response.url() === origin + task)
+  await button('刷新状态').click()
+  await refreshed
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task], ['GET', task]])
+  assert.deepEqual(await savedSubmission(page), stored)
+})
+
+for (const [status, code, message] of [
+  [401, 'authentication_required', /会话已失效/],
+  [403, 'development_forbidden', /无权/],
+  [404, 'task_not_found', /原任务暂不可查看/],
+  [503, 'catalog_unavailable', /暂无法确认原单读权/],
+]) {
+  test('原单读回 ' + status + ' 隐藏已打开的旧详情并保留索引', async t => {
+    const stored = { key: 'original-key', id: record.id }
+    const denial = Promise.withResolvers()
+    t.after(denial.resolve)
+    let reads = 0
+    const { page, button, traffic } = await open(t, {
+      stored,
+      reply: async (route, request, path) => {
+        if (path === catalog) return route.fulfill({ json: settings })
+        assert.equal(path, task)
+        if (++reads === 1) return route.fulfill({ json: record })
+        await denial.promise
+        return route.fulfill({ status, json: { code } })
+      },
+    })
+    await button('查看详情，检查示例配置').waitFor()
+    await button('刷新状态').click()
+    await button('查看详情，检查示例配置').click()
+    const detail = page.getByRole('dialog', { name: '任务详情' })
+    await detail.getByText('读取配置', { exact: true }).waitFor()
+    denial.resolve()
+    await page.getByText(message).waitFor()
+    await detail.waitFor({ state: 'hidden' })
+    assert.equal(await page.getByText('读取配置', { exact: true }).count(), 0)
+    assert.equal(await button('查看详情，检查示例配置').count(), 0)
+    assert.deepEqual(await savedSubmission(page), stored)
+    assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task], ['GET', task]])
+  })
+}
+
+test('会话失效后忽略已经在途的读回成功响应', async t => {
+  const stored = { key: 'original-key', id: record.id }
+  const pendingRead = Promise.withResolvers()
+  const readStarted = Promise.withResolvers()
+  t.after(() => { readStarted.resolve(); pendingRead.resolve() })
+  const { page, button, traffic } = await open(t, {
+    stored,
+    reply: async (route, request, path) => {
+      if (path === catalog) {
+        await readStarted.promise
+        return route.fulfill({ status: 401, json: { code: 'authentication_required' } })
+      }
+      assert.equal(path, task)
+      readStarted.resolve()
+      await pendingRead.promise
+      return route.fulfill({ json: record })
+    },
+  })
+  await page.getByText(/会话已失效/).waitFor()
+  pendingRead.resolve()
+  const refresh = button('刷新状态')
+  await refresh.and(page.locator('button:not([disabled])')).waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.deepEqual(await savedSubmission(page), stored)
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['GET', task]])
 })
