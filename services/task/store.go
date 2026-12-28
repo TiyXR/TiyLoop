@@ -40,6 +40,7 @@ type data struct {
 
 type storage interface {
 	find(context.Context, string) (record, error)
+	findSubmission(context.Context, string, string, string) (record, error)
 	create(context.Context, record) (record, error)
 	replace(context.Context, record) (bool, error)
 }
@@ -62,14 +63,21 @@ func (s *Store) find(ctx context.Context, id string) (record, error) {
 	return row, err
 }
 
+func (s *Store) findSubmission(ctx context.Context, actor, product, key string) (record, error) {
+	var row record
+	err := s.db.WithContext(ctx).Where("`actor` = ? AND `product_id` = ? AND `key` = ?", actor, product, key).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return record{}, errMissing
+	}
+	return row, err
+}
+
 func (s *Store) create(ctx context.Context, row record) (record, error) {
 	db := s.db.WithContext(ctx)
 	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 		return record{}, err
 	}
-	var saved record
-	err := db.Where("`actor` = ? AND `product_id` = ? AND `key` = ?", row.Actor, row.ProductID, row.Key).Take(&saved).Error
-	return saved, err
+	return s.findSubmission(ctx, row.Actor, row.ProductID, row.Key)
 }
 
 func (s *Store) replace(ctx context.Context, row record) (bool, error) {

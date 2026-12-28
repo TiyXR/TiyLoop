@@ -11,13 +11,18 @@ paths:
         - name: Idempotency-Key
           in: header
           required: true
-          description: Stable across retries of the same submission by the same user. Only an expired submission with no recorded native write can be resumed.
+          description: Stable for the same submission by the same user. Recover uses the original key and can only find an existing task.
           schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,128}$'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/Input'}
+            schema:
+              oneOf:
+                - allOf:
+                    - $ref: '#/components/schemas/Input'
+                  unevaluatedProperties: false
+                - $ref: '#/components/schemas/Recovery'
       responses:
         '201':
           description: Task record created. Check status for execution.
@@ -27,7 +32,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Task'}
         '200':
-          description: The original task for this submission.
+          description: The existing task for this submission, also returned by recovery.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Task'}
@@ -65,6 +70,17 @@ components:
               code:
                 enum: [invalid_submission, authentication_required, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
   schemas:
+    Recovery:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      description: Look up the existing task for the verified actor, product, and original key.
+      properties:
+        mode: {const: recover}
+        continueIfUnsent:
+          type: boolean
+          default: false
+          description: Continue only an expired submission with no recorded native write and current development permission.
     Input:
       type: object
       required: [description, maintenanceLine]
