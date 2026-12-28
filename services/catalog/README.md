@@ -30,7 +30,7 @@ go run -mod=readonly ./cmd/catalog-readhost
 - `resolve` 核验会话，或核验 Task 身份及用户委托，返回同一操作者的正整数原生用户 ID 和其已核验的 LoopForge 会话。缺失依赖返回 `503`。身份无效时返回 `ErrAuthenticationRequired`。请勿将客户端自报用户 ID 或未经验证的 Cookie 直接作为解析结果。
 - `lookup` 根据已验证的用户 ID 和产品 ID 读取调用者可见的产品关联及本人研发机绑定。产品不存在或不可见时返回 `ErrProductNotFound`。
 - 上游读取使用固定的项目、仓库及项目机器查询，转送该用户的会话。项目机器列表复用 LoopForge v0.4.6 原生选机路径。真实接入前须对 R01 候选验证该路径、会话失效和用户委托。 [原生选机实现](https://github.com/Tencent/LoopForge/blob/86bcbcd7cc033f259ff92d69694b8f1561e48445/web/app/runners.js)
-- 在线且已共享只说明两项检查通过。当前适配器没有桌面、账号、目录和单卷空间的核验证据，此时返回 `blocked / unverified`，保留个人默认，在派发前等待必要的核验结果。接口不会自动改选机器。
+- 在线且已共享只说明两项检查通过。字段缺证时返回 `blocked / unverified` 并保留个人默认。已批准的接线可将受信宿主记录与同次原生桌面及本机账号能力一起用于 [只读就绪投影](cmd/catalog-readhost/README.md#实机就绪投影)。接口不会自动改选机器。
 
 ## 合成需求闭环
 

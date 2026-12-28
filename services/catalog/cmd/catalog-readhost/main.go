@@ -25,11 +25,12 @@ import (
 )
 
 type config struct {
-	address    string
-	database   *driver.Config
-	upstream   *catalog.LoopForge
-	taskTLS    *tls.Config
-	enrollment *catalog.EnrollmentApproval
+	address       string
+	database      *driver.Config
+	upstream      *catalog.LoopForge
+	taskTLS       *tls.Config
+	enrollment    *catalog.EnrollmentApproval
+	readinessFile string
 }
 
 func configure(getenv func(string) string) (config, error) {
@@ -69,7 +70,10 @@ func configure(getenv func(string) string) (config, error) {
 	if err != nil {
 		return config{}, errors.New("catalog: supply a trusted internal LoopForge origin")
 	}
-	return config{address: address, database: database, upstream: upstream, taskTLS: taskTLS, enrollment: enrollment}, nil
+	return config{
+		address: address, database: database, upstream: upstream, taskTLS: taskTLS, enrollment: enrollment,
+		readinessFile: getenv("TIYLOOP_CATALOG_READINESS_FILE"),
+	}, nil
 }
 
 func configureEnrollment(getenv func(string) string) (catalog.EnrollmentApproval, error) {
@@ -102,6 +106,9 @@ func hostHandler(pool *sql.DB, settings config) (http.Handler, error) {
 	stored := catalog.NewStoredCatalog(catalog.NewStore(db), settings.upstream)
 	if settings.enrollment != nil {
 		return stored.EnrollmentHandler(*settings.enrollment)
+	}
+	if settings.readinessFile != "" {
+		stored = stored.WithReadinessFile(settings.readinessFile)
 	}
 	if settings.taskTLS != nil {
 		return stored.TaskReadHandler(), nil

@@ -23,8 +23,9 @@ type catalogStore interface {
 
 // StoredCatalog connects the existing native authorization to Catalog-owned facts.
 type StoredCatalog struct {
-	store    catalogStore
-	upstream *LoopForge
+	store         catalogStore
+	upstream      *LoopForge
+	readinessFile string
 }
 
 func NewStoredCatalog(store *Store, upstream *LoopForge) *StoredCatalog {
@@ -33,6 +34,14 @@ func NewStoredCatalog(store *Store, upstream *LoopForge) *StoredCatalog {
 		c.store = store
 	}
 	return c
+}
+
+// WithReadinessFile enables the trusted host's current readiness record on a
+// copy. An unset, unreadable or invalid record leaves readiness unverified.
+func (c *StoredCatalog) WithReadinessFile(path string) *StoredCatalog {
+	configured := *c
+	configured.readinessFile = path
+	return &configured
 }
 
 func (c *StoredCatalog) ready() bool {
@@ -152,7 +161,11 @@ func (c *StoredCatalog) developmentContext(ctx context.Context, caller Caller, p
 			return nil, err
 		}
 	}
-	facts, err := c.upstream.developmentFactsForProject(ctx, caller, scope, project)
+	var readiness *readinessRecord
+	if len(scope.LocalRunnerIDs) > 0 {
+		readiness = loadReadinessFile(c.readinessFile).forProduct(caller.UserID, productID, project.ID)
+	}
+	facts, err := c.upstream.developmentFactsForProject(ctx, caller, scope, project, readiness)
 	if err != nil {
 		return nil, err
 	}
