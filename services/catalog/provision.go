@@ -28,8 +28,7 @@ func (c *StoredCatalog) ImportProduct(ctx context.Context, caller Caller, input 
 	if !c.ready() || approve == nil {
 		return ErrApprovalRequired
 	}
-	if !productSegment(input.ID) || !catalogSegment(input.ProjectID) || !catalogSegment(input.RepositoryID) ||
-		!utf8.ValidString(input.Name) || strings.TrimSpace(input.Name) == "" || utf8.RuneCountInString(input.Name) > 128 {
+	if !input.valid() {
 		return ErrInvalidRegistration
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.upstream.timeout)
@@ -37,18 +36,18 @@ func (c *StoredCatalog) ImportProduct(ctx context.Context, caller Caller, input 
 	if err := approve(ctx, caller.UserID, input); err != nil {
 		return err
 	}
-	project, err := c.upstream.project(ctx, caller, input.ProjectID)
-	if err != nil {
+	if _, err := c.upstream.project(ctx, caller, input.ProjectID); err != nil {
 		return err
 	}
-	repository, err := c.upstream.repository(ctx, caller, input.RepositoryID)
-	if err != nil {
+	if _, err := c.upstream.boundRepository(ctx, caller, input.ProjectID, input.RepositoryID); err != nil {
 		return err
-	}
-	if repository.ProjectID != project.ID {
-		return errInvalidBinding
 	}
 	return c.store.importProduct(ctx, input)
+}
+
+func (p ProductRegistration) valid() bool {
+	return productSegment(p.ID) && catalogSegment(p.ProjectID) && catalogSegment(p.RepositoryID) &&
+		utf8.ValidString(p.Name) && strings.TrimSpace(p.Name) != "" && utf8.RuneCountInString(p.Name) <= 128
 }
 
 // SavePersonalBinding records a verified existing development Runner. makeDefault
@@ -68,16 +67,23 @@ func (c *StoredCatalog) SavePersonalBinding(ctx context.Context, caller Caller, 
 	if err := verify(ctx, caller.UserID, runnerID); err != nil {
 		return err
 	}
-	runners, err := c.upstream.runnerList(ctx, caller, "/api/runners?mine=1", true)
-	if err != nil {
+	if _, err := c.upstream.ownedRunner(ctx, caller, runnerID); err != nil {
 		return err
+	}
+	return c.store.saveBinding(ctx, caller.UserID, runnerID, makeDefault)
+}
+
+func (l *LoopForge) ownedRunner(ctx context.Context, caller Caller, runnerID string) (nativeRunner, error) {
+	runners, err := l.runnerList(ctx, caller, "/api/runners?mine=1", true)
+	if err != nil {
+		return nativeRunner{}, err
 	}
 	for _, runner := range runners {
 		if runner.ID == runnerID && runner.OwnerID == caller.UserID {
-			return c.store.saveBinding(ctx, caller.UserID, runnerID, makeDefault)
+			return runner, nil
 		}
 	}
-	return ErrApprovalRequired
+	return nativeRunner{}, ErrApprovalRequired
 }
 
 func productSegment(id string) bool {

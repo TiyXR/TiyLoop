@@ -64,6 +64,12 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 当前在线或已共享均不代表执行条件已核实，缺少证据的真实机器仍不可选。现有合成、旧注入装配可继续使用。已关联的项目读权无法确认时，避免从未授权的本地记录泄露产品存在性。
 
+## 独立登记确认
+
+已获准的写宿主可用 `StoredCatalog.EnrollmentHandler(approval)`，以精确用户 ID、产品关联、本人研发机 ID 和本站 Origin 装配。只挂 `GET` 与 `POST /api/catalog/v1/products/{productId}/enrollment`，保持浏览器 Host 和 Origin。现有 `catalog-readhost` 不挂此处理器，继续使用只读连接。 [接口合同](openapi.yaml)
+
+GET 核对现有会话、项目写权、仓库归属和原生机主，返回待确认的名称及 ID，不写业务记录。POST 需明确确认并带回这三个原生 ID，通过原生重核后将产品导入、本人绑定和默认写入同一事务。配置必须来自宿主核准的关联与研发机登记，不能以客户端提交值配置机主或用途。已存在的关联不同则保留原记录。写入完成后从既有研发上下文读取机器状态。
+
 ## MySQL 8.4 定向验收
 
 合成测试默认跳过 `TestCatalogMySQL84`。独立验收使用获准的、空的专用 MySQL 8.4 schema，名称须以 `tiyloop_catalog_test_` 开头。通过现有方式在进程环境提供 `TIYLOOP_CATALOG_TEST_MYSQL_DSN` 和完全一致的 `TIYLOOP_CATALOG_TEST_MYSQL_SCHEMA`，关闭 DSN 的 `multiStatements`。在此模块运行。

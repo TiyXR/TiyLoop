@@ -62,6 +62,88 @@ paths:
           $ref: '#/components/responses/InvalidConfiguration'
         '503':
           $ref: '#/components/responses/CatalogUnavailable'
+  /api/catalog/v1/products/{productId}/enrollment:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    get:
+      operationId: previewPersonalMachineEnrollment
+      summary: Preview the approved product, development repository and personal machine
+      description: Available only when a host separately mounts the same-origin enrollment handler. Uses the current browser session.
+      responses:
+        '200':
+          description: References for explicit user confirmation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentPreview'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/EnrollmentForbidden'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          $ref: '#/components/responses/EnrollmentConflict'
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+    post:
+      operationId: confirmPersonalMachineEnrollment
+      summary: Enroll the approved personal machine and set it as the caller's Catalog default
+      description: Requires the same separately mounted handler, the public origin, a current browser session and explicit confirmation of the previewed IDs.
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollmentConfirmation'
+      responses:
+        '200':
+          description: Catalog product and personal default machine. Does not indicate execution readiness.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentResult'
+        '400':
+          description: Missing or malformed explicit confirmation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    const: invalid_enrollment_confirmation
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/EnrollmentForbidden'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          $ref: '#/components/responses/EnrollmentConflict'
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
 components:
   headers:
     NoStore:
@@ -106,7 +188,75 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/CatalogUnavailable'
+    EnrollmentForbidden:
+      description: The caller, resource or request origin is outside the approved enrollment
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code:
+                enum: [enrollment_forbidden, origin_forbidden]
+    EnrollmentConflict:
+      description: The confirmation or stored association conflicts with approval, or the repository relationship has changed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code:
+                enum: [enrollment_conflict, development_binding_invalid]
   schemas:
+    EnrollmentPreview:
+      type: object
+      additionalProperties: false
+      required: [product, developmentProject, repository, machine]
+      properties:
+        product:
+          $ref: '#/components/schemas/Reference'
+        developmentProject:
+          $ref: '#/components/schemas/Reference'
+        repository:
+          $ref: '#/components/schemas/Reference'
+        machine:
+          $ref: '#/components/schemas/Reference'
+    EnrollmentConfirmation:
+      type: object
+      additionalProperties: false
+      required: [confirmed, projectId, repositoryId, runnerId]
+      properties:
+        confirmed:
+          const: true
+        projectId:
+          type: string
+          minLength: 1
+        repositoryId:
+          type: string
+          minLength: 1
+        runnerId:
+          type: string
+          minLength: 1
+    EnrollmentResult:
+      type: object
+      additionalProperties: false
+      required: [productId, defaultMachineId]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+        defaultMachineId:
+          type: string
+          minLength: 1
     DevelopmentContext:
       type: object
       additionalProperties: false
