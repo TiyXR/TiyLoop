@@ -97,7 +97,7 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 		return developmentFacts{}, errRepositoryUnconfigured
 	}
 
-	repository, err := l.repository(ctx, caller, scope.RepositoryID)
+	repository, err := l.boundRepository(ctx, caller, project.ID, scope.RepositoryID)
 	if errors.Is(err, ErrProductNotFound) {
 		// A native 403 at this step concerns the bound repository. The product
 		// and its development project have already passed their read checks.
@@ -105,9 +105,6 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 	}
 	if err != nil {
 		return developmentFacts{}, err
-	}
-	if repository.ProjectID != project.ID {
-		return developmentFacts{}, errInvalidBinding
 	}
 
 	facts := developmentFacts{
@@ -143,6 +140,14 @@ func (l *LoopForge) project(ctx context.Context, caller Caller, id string) (nati
 		return project, errInvalidBinding
 	}
 	return project, nil
+}
+
+func (l *LoopForge) boundRepository(ctx context.Context, caller Caller, projectID, repositoryID string) (nativeRepository, error) {
+	repository, err := l.repository(ctx, caller, repositoryID)
+	if err == nil && repository.ProjectID != projectID {
+		err = errInvalidBinding
+	}
+	return repository, err
 }
 
 func (l *LoopForge) repository(ctx context.Context, caller Caller, id string) (nativeRepository, error) {

@@ -66,10 +66,14 @@ func (s *Store) importProduct(ctx context.Context, input ProductRegistration) er
 	if err != nil {
 		return err
 	}
-	if stored.Name != input.Name || referenceID(stored.ProjectID) != input.ProjectID || referenceID(stored.RepositoryID) != input.RepositoryID {
+	if !stored.matches(input) {
 		return ErrProductImportConflict
 	}
 	return nil
+}
+
+func (p productRecord) matches(input ProductRegistration) bool {
+	return p.ID == input.ID && p.Name == input.Name && referenceID(p.ProjectID) == input.ProjectID && referenceID(p.RepositoryID) == input.RepositoryID
 }
 
 func (s *Store) bindings(ctx context.Context, userID int64) ([]string, string, error) {
@@ -96,15 +100,28 @@ func (s *Store) bindings(ctx context.Context, userID int64) ([]string, string, e
 }
 
 func (s *Store) saveBinding(ctx context.Context, userID int64, runnerID string, makeDefault bool) error {
-	row := bindingRecord{UserID: userID, RunnerID: runnerID}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil || !makeDefault {
+		return saveBindingRows(tx, userID, runnerID, makeDefault)
+	})
+}
+
+func (s *Store) enroll(ctx context.Context, userID int64, product ProductRegistration, runnerID string) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := (&Store{db: tx}).importProduct(ctx, product); err != nil {
 			return err
 		}
-		preference := defaultRecord(row)
-		return tx.Clauses(clause.OnConflict{DoUpdates: clause.AssignmentColumns([]string{"runner_id"})}).
-			Create(&preference).Error
+		return saveBindingRows(tx, userID, runnerID, true)
 	})
+}
+
+func saveBindingRows(db *gorm.DB, userID int64, runnerID string, makeDefault bool) error {
+	row := bindingRecord{UserID: userID, RunnerID: runnerID}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil || !makeDefault {
+		return err
+	}
+	preference := defaultRecord(row)
+	return db.Clauses(clause.OnConflict{DoUpdates: clause.AssignmentColumns([]string{"runner_id"})}).
+		Create(&preference).Error
 }
 
 func referenceID(value *string) string {
