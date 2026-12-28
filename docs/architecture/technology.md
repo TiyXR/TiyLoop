@@ -23,6 +23,12 @@
 - TypeScript、[Caddy](https://github.com/caddyserver/caddy)、[Compose](https://github.com/docker/compose) 和 [regclient](https://github.com/regclient/regclient) 使用 Apache-2.0。[LoopForge](https://github.com/Tencent/LoopForge/blob/v0.4.6/LICENSE) 主体使用 MIT，第三方组件沿用各自许可。
 - [MySQL](https://dev.mysql.com/doc/refman/8.4/en/what-is-mysql.html) 提供 GPL 和商业许可选择，[Buildbot 主程序](https://github.com/buildbot/buildbot/blob/v4.3.0/master/COPYING) 附 GPL v2 文本。交付前按实际随包分发的组件、镜像和素材分别核对来源、许可、声明和源码提供要求。
 
+### 维护线与选择发布
+
+R02 复用 [MySQL 8.4 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)在短事务内核对并更新维护线占用。事务结束即释放行锁，跨运行占用由 Release 的业务记录保持，替代仅靠浏览器互斥的演示。
+
+R05 复用 [Git 2.55 的 cherry-pick](https://git-scm.com/docs/git-cherry-pick)（[GPL v2](https://github.com/git/git/blob/v2.55.0/COPYING)）按提交应用变更，替代直接打包开发分支头。Git 可报告合并冲突，业务依赖和所选范围由 Release 核对。保留原验收提交与新提交的对应关系，交给 Buildbot 验证组合结果。
+
 ## 主仓目录约定
 
 以下为开发时的归属。按阶段创建实际使用的目录，避免提前生成服务骨架。
@@ -33,7 +39,7 @@ services/
   catalog/                     产品、项目、设置与资源关联
   task/                        业务任务、流程选择与结果
   site/                        现场调查、投放与复测
-  release/                     版本、清单和交付策略
+  release/                     维护线与写锁、版本、清单和交付策略
 integrations/
   loopforge/                   已有子模块，固定 Fork 提交
   loopforge-client/            公开接口的协议适配

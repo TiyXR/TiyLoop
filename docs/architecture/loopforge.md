@@ -29,7 +29,15 @@ R02 要实测当前版本对登录、项目核权、代用户执行、进度订�
 | 查看进度 | Task 将当前步骤、阻塞、结果转换为业务用语，仅按需取详情 | 原生 Run、尝试、事件和产物 |
 | 取消或继续 | 先核对原任务，区分仍在运行、等待输入、已失败和结果未知 | 原生取消、补充输入或明确发起的新尝试 |
 | 构建版本 | Release 使用指定提交请求构建并登记实际制品 | Buildbot 作业、实际提交、制品摘要 |
-| 调查或更新现场 | Site 确定现场执行器、版本及复测条件。Task 关联同一工作流的两端 | LoopForge 调用本地执行机安排调查、分析与修复，现场执行器只执行命令并回传结果 |
+| 调查或更新现场 | Site 确定现场执行器、版本及复测条件。Task 在一个业务任务下关联两端各自的原生执行 | LoopForge 调用本地执行机安排调查、分析与修复，现场执行器只执行命令并回传结果 |
+
+## 两端执行与换机
+
+固定版 [v0.4.6 的工作区绑定](https://github.com/Tencent/LoopForge/blob/86bcbcd7cc033f259ff92d69694b8f1561e48445/internal/engine/workflow_runner_binding.go#L89-L110)要求共享检出的步骤绑定同机。[已有工作区](https://github.com/Tencent/LoopForge/blob/86bcbcd7cc033f259ff92d69694b8f1561e48445/internal/engine/workflow_runner_binding.go#L205-L245)限制换机。[Issue 选机](https://github.com/Tencent/LoopForge/blob/86bcbcd7cc033f259ff92d69694b8f1561e48445/internal/httpapi/issue_runner.go)检查项目可用性，不能据此推断可迁移工作区。
+
+[R01](../acceptance/r01.md)先验证公开接口和原生配置能否让 LoopForge 分别调度本地 AI 和无 AI 的现场命令。两端使用独立执行上下文，只传必要指令和结果材料。若无法回传或关联，记录实际阻塞，再判断是否存在必须修改 Fork 的通用缺口。
+
+未开始时可直接改选本地执行机，派发前按新选择准备工作区。运行中不换机，失联先回查。确认中断或失败且旧执行已停后，换机须复核资源与写锁，按已保存的提交和材料在新工作区发起新执行。Task 保留原任务、旧尝试、失败原因和新关联。缺少提交或材料时指出缺项与无法恢复的部分，不承诺延续未保存的改动。
 
 ## 派发、等待与恢复
 
