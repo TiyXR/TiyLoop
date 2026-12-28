@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,6 +18,10 @@ var (
 	ErrAuthenticationRequired = errors.New("catalog: authentication required")
 	// ErrProductNotFound covers both missing and invisible products.
 	ErrProductNotFound = errors.New("catalog: product not found")
+
+	errProjectUnconfigured    = errors.New("catalog: development project unconfigured")
+	errRepositoryUnconfigured = errors.New("catalog: repository unconfigured")
+	errInvalidBinding         = errors.New("catalog: invalid development binding")
 )
 
 type Caller struct {
@@ -60,25 +65,54 @@ type developmentContext struct {
 	Machines           []machine `json:"machines"`
 }
 
-// NewHandler exposes the Catalog query. An unwired dependency fails closed.
+type ownedMachine struct {
+	machine
+	ownerID int64
+}
+
+type developmentFacts struct {
+	project    reference
+	repository reference
+	writable   bool
+	machines   []ownedMachine
+}
+
+type developmentSource struct {
+	name                 string
+	timeout              time.Duration
+	requireNativeSession bool
+	read                 func(context.Context, Caller, ProductScope) (developmentFacts, error)
+}
+
+// NewHandler exposes the live Catalog query. An unwired dependency fails closed.
 func NewHandler(resolve ResolveCaller, lookup LookupProduct, upstream *LoopForge) http.Handler {
+	source := developmentSource{name: "live", requireNativeSession: true}
+	if upstream != nil && upstream.http != nil {
+		source.timeout = upstream.timeout
+		source.read = upstream.developmentFacts
+	}
+	return newHandler(resolve, lookup, source)
+}
+
+func newHandler(resolve ResolveCaller, lookup LookupProduct, source developmentSource) http.Handler {
 	router := gin.New()
 	router.RedirectTrailingSlash = false
 	router.GET(route, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		if resolve == nil || lookup == nil || upstream == nil || upstream.http == nil {
+		if resolve == nil || lookup == nil || source.read == nil {
 			fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
 			return
 		}
 
-		ctx, cancel := context.WithTimeout(c.Request.Context(), upstream.timeout)
+		ctx, cancel := context.WithTimeout(c.Request.Context(), source.timeout)
 		defer cancel()
 		caller, err := resolve(c.Request.WithContext(ctx))
 		if err != nil {
 			failRead(c, err)
 			return
 		}
-		if caller.UserID <= 0 || caller.LoopForgeSession == "" || caller.sessionCookie().Valid() != nil {
+		if caller.UserID <= 0 || (source.requireNativeSession &&
+			(caller.LoopForgeSession == "" || caller.sessionCookie().Valid() != nil)) {
 			failRead(c, ErrAuthenticationRequired)
 			return
 		}
@@ -90,54 +124,31 @@ func NewHandler(resolve ResolveCaller, lookup LookupProduct, upstream *LoopForge
 			return
 		}
 
-		// Check project access before revealing any repository configuration.
 		if scope.ProjectID == "" {
-			fail(c, http.StatusConflict, "development_project_unconfigured")
+			failRead(c, errProjectUnconfigured)
 			return
 		}
-		project, err := upstream.project(ctx, caller, scope.ProjectID)
+		facts, err := source.read(ctx, caller, scope)
 		if err != nil {
 			failRead(c, err)
-			return
-		}
-		if project.ArchivedAt != nil {
-			failRead(c, errInvalidBinding)
-			return
-		}
-		if scope.RepositoryID == "" {
-			fail(c, http.StatusConflict, "repository_unconfigured")
-			return
-		}
-		repository, err := upstream.repository(ctx, caller, scope.RepositoryID)
-		if err != nil {
-			failRead(c, err)
-			return
-		}
-		if repository.ProjectID != project.ID {
-			failRead(c, errInvalidBinding)
 			return
 		}
 
 		result := developmentContext{
-			Source:             "live",
+			Source:             source.name,
 			ProductID:          productID,
-			DevelopmentProject: project.reference,
-			Repository:         repository.reference,
-			CanDevelop:         project.hasWritableMember(caller.UserID),
+			DevelopmentProject: facts.project,
+			Repository:         facts.repository,
+			CanDevelop:         facts.writable,
 			Machines:           []machine{},
 		}
-		if result.CanDevelop && len(scope.LocalRunnerIDs) > 0 {
-			runners, err := upstream.runners(ctx, caller, project.ID)
-			if err != nil {
-				failRead(c, err)
-				return
-			}
-			for _, runner := range runners {
-				if runner.OwnerID != caller.UserID || !slices.Contains(scope.LocalRunnerIDs, runner.ID) {
+		if facts.writable {
+			for _, candidate := range facts.machines {
+				if candidate.ownerID != caller.UserID || !slices.Contains(scope.LocalRunnerIDs, candidate.ID) {
 					continue
 				}
-				result.Machines = append(result.Machines, runner.machine())
-				if runner.ID == scope.DefaultMachineID {
+				result.Machines = append(result.Machines, candidate.machine)
+				if candidate.ID == scope.DefaultMachineID {
 					result.DefaultMachineID = &scope.DefaultMachineID
 				}
 			}
@@ -156,6 +167,10 @@ func failRead(c *gin.Context, err error) {
 		fail(c, http.StatusUnauthorized, "authentication_required")
 	case errors.Is(err, ErrProductNotFound):
 		fail(c, http.StatusNotFound, "product_not_found")
+	case errors.Is(err, errProjectUnconfigured):
+		fail(c, http.StatusConflict, "development_project_unconfigured")
+	case errors.Is(err, errRepositoryUnconfigured):
+		fail(c, http.StatusConflict, "repository_unconfigured")
 	case errors.Is(err, errInvalidBinding):
 		fail(c, http.StatusConflict, "development_binding_invalid")
 	default:

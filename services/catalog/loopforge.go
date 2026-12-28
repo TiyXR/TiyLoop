@@ -13,8 +13,6 @@ import (
 
 const upstreamResponseLimit = 4 << 20
 
-var errInvalidBinding = errors.New("catalog: invalid development binding")
-
 type LoopForge struct {
 	origin  string
 	http    *http.Client
@@ -84,6 +82,48 @@ func (r nativeRunner) machine() machine {
 		reason = "offline"
 	}
 	return machine{reference: r.reference, State: "blocked", Reason: reason}
+}
+
+func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope ProductScope) (developmentFacts, error) {
+	project, err := l.project(ctx, caller, scope.ProjectID)
+	if err != nil {
+		return developmentFacts{}, err
+	}
+	if project.ArchivedAt != nil {
+		return developmentFacts{}, errInvalidBinding
+	}
+	if scope.RepositoryID == "" {
+		return developmentFacts{}, errRepositoryUnconfigured
+	}
+
+	repository, err := l.repository(ctx, caller, scope.RepositoryID)
+	if errors.Is(err, ErrProductNotFound) {
+		// A native 403 at this step concerns the bound repository. The product
+		// and its development project have already passed their read checks.
+		return developmentFacts{}, errInvalidBinding
+	}
+	if err != nil {
+		return developmentFacts{}, err
+	}
+	if repository.ProjectID != project.ID {
+		return developmentFacts{}, errInvalidBinding
+	}
+
+	facts := developmentFacts{
+		project:    project.reference,
+		repository: repository.reference,
+		writable:   project.hasWritableMember(caller.UserID),
+	}
+	if facts.writable && len(scope.LocalRunnerIDs) > 0 {
+		runners, err := l.runners(ctx, caller, project.ID)
+		if err != nil {
+			return developmentFacts{}, err
+		}
+		for _, runner := range runners {
+			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(), ownerID: runner.OwnerID})
+		}
+	}
+	return facts, nil
 }
 
 func (l *LoopForge) project(ctx context.Context, caller Caller, id string) (nativeProject, error) {

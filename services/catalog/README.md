@@ -11,6 +11,12 @@
 - 上游读取使用固定的项目、仓库及项目机器查询，转送该用户的会话。项目机器列表复用 LoopForge v0.4.6 原生选机路径。真实接入前须对 R01 候选验证该路径、会话失效和用户委托。 [原生选机实现](https://github.com/Tencent/LoopForge/blob/86bcbcd7cc033f259ff92d69694b8f1561e48445/web/app/runners.js)
 - 在线且已共享只说明两项检查通过。当前适配器没有桌面、账号、目录和单卷空间的核验证据，此时返回 `blocked / unverified`，保留个人默认，在派发前等待必要的核验结果。接口不会自动改选机器。
 
+## 合成需求闭环
+
+工作台与 Task 在隔离联验中共用通过 `NewDemoHandler(resolve, lookup, fixture)` 显式创建的端点。由联验宿主注入合成身份和单产品 `DemoFixture`，通过同一 `lookup` 提供每名操作者的产品可见范围、已绑定机器和个人默认。合成机必须具备样例中明确的项目授权、在线、桌面、账号、目录和单卷空间条件，才返回 `selectable`。查询参数或请求头无法开启合成模式。
+
+JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示，Task 只在合成路径消费该结果。真实接入使用 `NewHandler`，并核对 `source=live` 和派发前的真实就绪结果。产品和研发项目已确认可见时，仓库关联不可读返回 `409 development_binding_invalid`。
+
 ## 本机验证
 
 在模块目录使用 Go 1.26.12 运行 `go test -mod=readonly -count=1 -cover ./...`。HTTP 测试通过假上游和测试专用身份验证协议、权限、默认机及失败状态。真实入口、真实数据、机器就绪和需求派发须随 R01 候选联验。

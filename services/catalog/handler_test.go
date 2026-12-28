@@ -118,7 +118,7 @@ func TestDevelopmentContextUsesCallerAndProduct(t *testing.T) {
 			})
 			handler := NewHandler(resolve, projectScope, upstream)
 			for range 2 {
-				resp := perform(t, handler, contextPath+"?projectId=other&userId=22&repositoryId=invalid", http.StatusOK)
+				resp := perform(t, handler, contextPath+"?projectId=other&userId=22&repositoryId=invalid&source=demo", http.StatusOK)
 				if resp.Body.String() != tc.want {
 					t.Fatalf("unexpected public projection: %s", resp.Body)
 				}
@@ -140,6 +140,7 @@ func TestDevelopmentContextStopsBeforeNativeReads(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	noIdentity := func(*http.Request) (Caller, error) { return Caller{}, nil }
+	noNativeSession := func(*http.Request) (Caller, error) { return Caller{UserID: 11}, nil }
 	expired := func(*http.Request) (Caller, error) { return Caller{}, ErrAuthenticationRequired }
 	failed := func(*http.Request) (Caller, error) { return Caller{}, errors.New("private auth failure") }
 	unconfigured := func(context.Context, int64, string) (ProductScope, error) { return ProductScope{}, nil }
@@ -156,6 +157,7 @@ func TestDevelopmentContextStopsBeforeNativeReads(t *testing.T) {
 	}{
 		{"unwired", nil, projectScope, contextPath, 503, "catalog_unavailable"},
 		{"guest or caller headers only", noIdentity, projectScope, contextPath, 401, "authentication_required"},
+		{"known user without native session", noNativeSession, projectScope, contextPath, 401, "authentication_required"},
 		{"expired session or invalid Task delegation", expired, projectScope, contextPath, 401, "authentication_required"},
 		{"auth dependency error", failed, projectScope, contextPath, 503, "catalog_unavailable"},
 		{"hidden product", resolve, projectScope, "/api/catalog/v1/products/hidden/development-context", 404, "product_not_found"},
@@ -182,6 +184,8 @@ func TestDevelopmentContextHandlesNativeFailures(t *testing.T) {
 		{"denied upstream", "/api/projects/development", 403, "private project error", 404, "product_not_found"},
 		{"removed project", "/api/projects/development", 404, "", 409, "development_binding_invalid"},
 		{"archived project", "/api/projects/development", 200, `{"id":"development","name":"old","archivedAt":"2026-01-01T00:00:00Z"}`, 409, "development_binding_invalid"},
+		{"denied repo after visible project", "/api/repositories/repository", 403, "private repo name", 409, "development_binding_invalid"},
+		{"expired upstream repo", "/api/repositories/repository", 401, "", 401, "authentication_required"},
 		{"removed repo", "/api/repositories/repository", 404, "private repo URL", 409, "development_binding_invalid"},
 		{"cross-project repo", "/api/repositories/repository", 200, `{"id":"repository","name":"another","projectId":"another"}`, 409, "development_binding_invalid"},
 		{"bad repo response", "/api/repositories/repository", 200, `{"id":"unexpected","name":"another","projectId":"development"}`, 503, "catalog_unavailable"},
@@ -194,6 +198,9 @@ func TestDevelopmentContextHandlesNativeFailures(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream, resolve := setup(t, 11, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/runners" && tc.nativePath != "/api/runners" {
+					t.Error("read runners after a development reference failed")
+				}
 				if r.URL.Path == "/redirect-target" {
 					t.Error("unexpected redirect follow")
 				}
