@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -22,15 +23,29 @@ import (
 	"tiyloop/services/catalog"
 )
 
-const defaultListen = "127.0.0.1:8082"
-
 type config struct {
 	address  string
 	database *driver.Config
 	upstream *catalog.LoopForge
+	taskTLS  *tls.Config
 }
 
 func configure(getenv func(string) string) (config, error) {
+	var taskTLS *tls.Config
+	defaultListen := "127.0.0.1:8082"
+	switch getenv("TIYLOOP_CATALOG_READHOST_MODE") {
+	case "", "browser":
+	case "task-internal":
+		var err error
+		taskTLS, err = loadTaskTLS(getenv)
+		if err != nil {
+			return config{}, err
+		}
+		defaultListen = "127.0.0.1:8084"
+	default:
+		return config{}, errors.New("catalog: read host mode must be browser or task-internal")
+	}
+
 	address := getenv("TIYLOOP_CATALOG_READHOST_LISTEN")
 	if address == "" {
 		address = defaultListen
@@ -44,10 +59,10 @@ func configure(getenv func(string) string) (config, error) {
 	if err != nil {
 		return config{}, errors.New("catalog: supply a trusted internal LoopForge origin")
 	}
-	return config{address: address, database: database, upstream: upstream}, nil
+	return config{address: address, database: database, upstream: upstream, taskTLS: taskTLS}, nil
 }
 
-func browserHandler(pool *sql.DB, upstream *catalog.LoopForge) (http.Handler, error) {
+func readHandler(pool *sql.DB, settings config) (http.Handler, error) {
 	db, err := gorm.Open(mysql.New(mysql.Config{Conn: pool, SkipInitializeWithVersion: true}), &gorm.Config{
 		DisableAutomaticPing: true,
 		Logger:               logger.Default.LogMode(logger.Silent),
@@ -55,7 +70,11 @@ func browserHandler(pool *sql.DB, upstream *catalog.LoopForge) (http.Handler, er
 	if err != nil {
 		return nil, errors.New("catalog: cannot initialize the database adapter")
 	}
-	return catalog.NewStoredCatalog(catalog.NewStore(db), upstream).BrowserHandler(), nil
+	stored := catalog.NewStoredCatalog(catalog.NewStore(db), settings.upstream)
+	if settings.taskTLS != nil {
+		return stored.TaskReadHandler(), nil
+	}
+	return stored.BrowserHandler(), nil
 }
 
 func run(ctx context.Context, settings config) error {
@@ -73,7 +92,7 @@ func run(ctx context.Context, settings config) error {
 		return errors.New("catalog: database is unavailable")
 	}
 
-	handler, err := browserHandler(pool, settings.upstream)
+	handler, err := readHandler(pool, settings)
 	if err != nil {
 		return err
 	}
@@ -81,12 +100,13 @@ func run(ctx context.Context, settings config) error {
 	if err != nil {
 		return errors.New("catalog: cannot start the configured HTTP listener")
 	}
-	return serve(ctx, listener, handler)
+	return serve(ctx, listener, handler, settings.taskTLS)
 }
 
-func serve(ctx context.Context, listener net.Listener, handler http.Handler) error {
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, taskTLS *tls.Config) error {
 	server := &http.Server{
 		Handler:                      handler,
+		TLSConfig:                    taskTLS,
 		ErrorLog:                     log.New(io.Discard, "", 0),
 		ReadHeaderTimeout:            5 * time.Second,
 		ReadTimeout:                  10 * time.Second,
@@ -95,7 +115,13 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler) err
 		DisableGeneralOptionsHandler: true,
 	}
 	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
+	go func() {
+		if taskTLS != nil {
+			done <- server.ServeTLS(listener, "", "")
+			return
+		}
+		done <- server.Serve(listener)
+	}()
 
 	var err error
 	select {

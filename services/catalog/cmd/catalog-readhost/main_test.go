@@ -29,6 +29,8 @@ func TestConfigureDefaultsToLoopbackAndRejectsInvalidSettings(t *testing.T) {
 		t.Fatalf("listen default = %q, error = %v", settings.address, err)
 	}
 	for _, tc := range []struct{ name, value string }{
+		{"TIYLOOP_CATALOG_READHOST_MODE", "invalid"},
+		{"TIYLOOP_CATALOG_READHOST_MODE", "task-internal"},
 		{"TIYLOOP_CATALOG_MYSQL_DSN", ""},
 		{"TIYLOOP_CATALOG_MYSQL_DSN", "test:fixture-only@tcp(127.0.0.1:3306)/"},
 		{"TIYLOOP_CATALOG_MYSQL_DSN", "test:fixture-only@tcp(127.0.0.1:3306)/catalog?multiStatements=true"},
@@ -45,8 +47,9 @@ func TestConfigureDefaultsToLoopbackAndRejectsInvalidSettings(t *testing.T) {
 	}
 }
 
-func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
-	var nativeReads atomic.Int32
+func readHostNativeFixture(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	nativeReads := new(atomic.Int32)
 	native := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nativeReads.Add(1)
 		cookie, err := r.Cookie("agentflow_user")
@@ -82,15 +85,19 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer native.Close()
+	t.Cleanup(native.Close)
+	return native, nativeReads
+}
 
+func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
+	native, nativeReads := readHostNativeFixture(t)
 	upstream, err := catalog.NewLoopForge(native.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pool := sql.OpenDB(fixtureConnector{})
 	defer pool.Close()
-	handler, err := browserHandler(pool, upstream)
+	handler, err := readHandler(pool, config{upstream: upstream})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +109,7 @@ func TestReadHostExposesOnlyCatalogBrowserQueries(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stopped := make(chan error, 1)
-	go func() { stopped <- serve(ctx, listener, handler) }()
+	go func() { stopped <- serve(ctx, listener, handler, nil) }()
 
 	client := &http.Client{Timeout: 2 * time.Second}
 	defer client.CloseIdleConnections()
