@@ -8,7 +8,8 @@
 
 - `TIYLOOP_RELEASE_MYSQL_DSN` 指向 Release 独立的 MySQL 8.4 数据库，关闭 multiStatements。单独用迁移角色执行 `release-host -migrate`，建表后退出。常驻进程不执行迁移。
 - 在 `maintenance_lines` 预置已核实的 `product_id, maintenance_line, repository_id, start_version, start_commit, base_branch`。产品和线构成主键，编号按字节区分大小写。线用规范三段数字，起始版本保留四段，可来自所选旧线。提交用完整小写 Git SHA。基线分支填写实际已核分支，试验线不能据此认定为正式发布。占用中不得改线。
-- 运行账号只需读取这两张表和对 `line_writes` 插入、更新。设置 `TIYLOOP_RELEASE_TLS_CERT_FILE`、`TIYLOOP_RELEASE_TLS_KEY_FILE` 和 `TIYLOOP_RELEASE_TLS_CLIENT_CA_FILE` 后启动 `release-host`。默认监听 `127.0.0.1:8086`，可用 `TIYLOOP_RELEASE_LISTEN` 指定内部监听地址。客户端 CA 只签发给 Task。沿用 Catalog 内部模式的 Go 双向 TLS 校验，Task 校验服务端证书。无需用户登录材料，禁止接入公网路由。
+- 运行账号使用 Release 专库级 `LOCK TABLES`、`maintenance_lines` 表级 `SELECT` 和 `line_writes` 表级 `SELECT, INSERT, UPDATE`。申请和结束使用 `SELECT … FOR UPDATE`，该权限组合允许锁定读，维护线表仍为只读。库级授权按实例的 `partial_revokes` 设置确认库名匹配。允许通配时转义库名中的 `_`，避免匹配其他库。 [MySQL 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) · [MySQL 授权作用域](https://dev.mysql.com/doc/refman/8.4/en/grant.html)
+- 设置 `TIYLOOP_RELEASE_TLS_CERT_FILE`、`TIYLOOP_RELEASE_TLS_KEY_FILE` 和 `TIYLOOP_RELEASE_TLS_CLIENT_CA_FILE` 后启动 `release-host`。默认监听 `127.0.0.1:8086`，可用 `TIYLOOP_RELEASE_LISTEN` 指定内部监听地址。客户端 CA 只签发给 Task。沿用 Catalog 内部模式的 Go 双向 TLS 校验，Task 校验服务端证书。无需用户登录材料，禁止接入公网路由。
 
 ## 交互
 
@@ -22,4 +23,12 @@ InnoDB 短事务先按产品和线锁定既有行，再核对原操作及占用�
 
 ## 验证
 
-`go test -mod=readonly -count=1 -v .` 默认只跑离线合成用例。可选的 MySQL 实验需显式提供 `TIYLOOP_RELEASE_TEST_MYSQL_DSN` 和完全同名的 `TIYLOOP_RELEASE_TEST_MYSQL_SCHEMA`，使用独立空库 `tiyloop_release_test_[a-z0-9_]+` 与专用账号。执行 `go test -mod=readonly -count=1 -timeout 45s -v -run '^TestReleaseMySQL84$' .`，用两个连接池核对同线并发、回查、跨线、旧回执和唯一索引。测试会建表并留下合成记录，由专库提供方统一清理。
+`go test -mod=readonly -count=1 -v .` 默认只跑离线合成用例。实库测试使用独立库 `tiyloop_release_test_[a-z0-9_]+`。先执行常规迁移并保留空表，再向独立运行账号授予上述权限。
+
+| 测试变量 | 用途 |
+| --- | --- |
+| `TIYLOOP_RELEASE_TEST_MYSQL_SCHEMA` | 测试专库名 |
+| `TIYLOOP_RELEASE_TEST_MYSQL_DSN` | 准备账号，检查空表并预置合成维护线 |
+| `TIYLOOP_RELEASE_TEST_MYSQL_RUNTIME_DSN` | 受限运行账号，供两个独立连接池处理业务请求 |
+
+两份 DSN 指向同一实例和库，关闭 `multiStatements`。执行 `go test -mod=readonly -count=1 -timeout 45s -v -run '^TestReleaseMySQL84$' .`，核对实际登录账号、维护线写入权限、申请、回查、结束、同线并发、跨线、旧回执和唯一索引。专库提供方统一清理合成记录。
