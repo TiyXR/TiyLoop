@@ -7,12 +7,14 @@ import Composer from './Composer.vue'
 import Tasks from './Tasks.vue'
 import TaskDetail from './TaskDetail.vue'
 import BusinessList from './BusinessList.vue'
-import { draftKey, needsAction, products, subject, usePreview, type Draft, type Page, type Product, type Project, type Task } from './demo'
+import Versions from './Versions.vue'
+import { draftKey, needsAction, products, ready, subject, usePreview, type Draft, type Page, type Product, type Project, type Task } from './demo'
 
 const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
 const project = shallowRef<Project | null>(products[0].projects[0])
 const page = ref<Page>('tasks')
+const preselect = ref<number>()
 const query = ref('')
 const searchBox = ref<HTMLInputElement>()
 const searchOpen = ref(false)
@@ -60,13 +62,14 @@ watch([dark, width], () => {
 })
 
 const title = computed(() => ({
-  tasks: project.value ? '现场问题' : product.value ? '产品任务' : '全部任务',
+  tasks: project.value ? '现场问题' : '全部任务', features: '需求开发',
   projects: '交付项目', products: '全部产品', machines: '现场机器',
-  releases: '产品版本', deployments: '部署记录', inbox: '待我处理',
+  releases: '版本管理', deployments: '部署记录', inbox: '待我处理',
 })[page.value])
 const inboxCount = computed(() => tasks.value.filter(needsAction).length)
 const visible = computed(() => tasks.value.filter(t => {
   if (page.value === 'inbox' && !needsAction(t)) return false
+  if (page.value === 'features' && t.project) return false
   if (product.value && t.product.name !== product.value.name) return false
   if (project.value && t.project?.name !== project.value.name) return false
   const keywords = [t.text, t.product.name, t.project?.name].join(' ').toLowerCase()
@@ -77,7 +80,10 @@ function visit(target: Page) {
   if (target === 'products' || target === 'inbox') {
     project.value = null
     product.value = null
+  } else if (target === 'features' || target === 'releases') {
+    project.value = null
   }
+  preselect.value = undefined
   page.value = target
   query.value = ''
   searchOpen.value = false
@@ -93,7 +99,7 @@ function select(group: Product, site?: Project) {
   if (site) {
     try { localStorage.setItem('tiyloop.lastProject', draftKey(group, site)) } catch { /* Storage is optional. */ }
   }
-  visit('tasks')
+  visit(site ? 'tasks' : 'features')
 }
 
 async function search() {
@@ -106,6 +112,7 @@ async function search() {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !detail.value && !chooseFor.value) {
     e.preventDefault()
     search()
@@ -130,7 +137,11 @@ function create(draft: Draft) {
 
 function action(task: Task) {
   detail.value = null
-  if (task.state === 'needsMachine') {
+  if (ready(task)) {
+    product.value = task.product
+    visit('releases')
+    preselect.value = task.id
+  } else if (task.state === 'needsMachine') {
     machine.value = ''
     chooseFor.value = task
   } else if (task.state === 'failed') {
@@ -199,10 +210,14 @@ function afterResume(task: Task) {
         <div class="canvas">
           <div class="heading">
             <h1>{{ title }}</h1>
+            <nav v-if="product && (small || folded)" aria-label="产品快捷入口">
+              <button v-if="page !== 'features'" @click="visit('features')">需求开发</button>
+              <button v-if="page !== 'releases'" @click="visit('releases')">版本管理</button>
+            </nav>
             <span class="sr-only" aria-live="polite">{{ title }}</span>
           </div>
-          <template v-if="page === 'tasks' || page === 'inbox'">
-            <Composer v-if="product" :key="draftKey(product, project)" :draft-id="draftKey(product, project)"
+          <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
+            <Composer v-if="product && (project || page === 'features')" :key="draftKey(product, project)" :draft-id="draftKey(product, project)"
               :project="!!project" :drafts="drafts" @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
@@ -215,9 +230,11 @@ function afterResume(task: Task) {
               <button class="text-link" @click="detail = notice">查看详情</button>
             </p>
             <Tasks ref="list" :tasks="visible" :inbox="page === 'inbox'" :platform="!product" :project="!!project"
-              :query="query" @action="action" @detail="detail = $event" @clear="visit('tasks')" />
+              :features="page === 'features'" :query="query" @action="action" @detail="detail = $event" @clear="visit('tasks')" />
           </template>
-          <BusinessList v-else :page="page" :product="product" :project="project" @select="select"/>
+          <Versions v-else-if="page === 'releases' && product" :key="product.name" :product="product"
+            :tasks="visible" :preselect="preselect" @develop="visit('features')" />
+          <BusinessList v-else :key="page + (project?.name ?? '')" :page="page" :product="product" :project="project" @select="select"/>
         </div>
       </main>
     </div>

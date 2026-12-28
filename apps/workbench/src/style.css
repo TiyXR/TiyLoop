@@ -1,6 +1,7 @@
 @import './layout.css';
 @import './tasks.css';
 @import './details.css';
+@import './versions.css';
 
 :root {
   color-scheme: light;

@@ -15,18 +15,23 @@ const emit = defineEmits<{
   page: [key: Page]
   select: [product: Product, project?: Project]
 }>()
-const menu = computed(() => props.project ? [
+const projectMenu = [
   { key: 'tasks', icon: CircleDot, text: '现场问题' },
   { key: 'machines', icon: Monitor, text: '现场机器' },
   { key: 'deployments', icon: History, text: '部署记录' },
-] as const : props.product ? [
-  { key: 'tasks', icon: ListChecks, text: '产品任务' },
+] as const
+const productMenu = [
+  { key: 'features', icon: ListChecks, text: '需求开发' },
+  { key: 'releases', icon: Package, text: '版本管理' },
   { key: 'projects', icon: Folders, text: '交付项目' },
-  { key: 'releases', icon: Package, text: '产品版本' },
-] as const : [
+] as const
+const platformMenu = [
   { key: 'products', icon: LayoutGrid, text: '全部产品' },
   { key: 'tasks', icon: ClipboardList, text: '全部任务' },
-] as const)
+] as const
+const menu = computed(() => props.product
+  ? props.project ? productMenu.slice(0, 2) : [...productMenu, platformMenu[1]]
+  : platformMenu)
 const marks = { violet: Warehouse, teal: ShoppingBag, coral: Building2 }
 const expanded = ref(new Set<string>())
 watch(() => props.product, p => { if (p) expanded.value.add(p.name) }, { immediate: true })
@@ -44,9 +49,16 @@ function toggle(name: string) {
         <PanelLeftClose />
       </button>
     </div>
-    <nav aria-label="范围内的业务" class="side-section">
-      <h2>{{ project ? '项目' : product ? '产品' : '平台' }}</h2>
-      <button v-for="link in menu" :key="link.key" :aria-current="page === link.key ? 'page' : undefined"
+    <nav v-if="project" aria-label="项目业务" class="side-section">
+      <h2>项目 · {{ project.name }}</h2>
+      <button v-for="link in projectMenu" :key="link.key" :aria-current="page === link.key ? 'page' : undefined"
+        class="side-link" @click="emit('page', link.key)">
+        <component :is="link.icon" />{{ link.text }}
+      </button>
+    </nav>
+    <nav :aria-label="product ? '产品业务' : '平台业务'" class="side-section">
+      <h2>{{ product ? '产品 · ' + product.name : '平台' }}</h2>
+      <button v-for="link in menu" :key="link.key" :aria-current="!project && page === link.key ? 'page' : undefined"
         class="side-link" @click="emit('page', link.key)">
         <component :is="link.icon" />{{ link.text }}
       </button>

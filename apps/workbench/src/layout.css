@@ -42,7 +42,7 @@
 .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0 12px; }
 .topbar { height: 56px; flex: none; padding: 0 13px; gap: 12px; }
 .breadcrumbs { gap: 5px; font-size: 13px; min-width: 0; color: var(--muted); }
-.breadcrumbs svg { width: 14px; height: 14px; color: var(--dim); }
+.breadcrumbs svg.lucide { width: 14px; height: 14px; color: var(--dim); }
 .breadcrumbs button { white-space: nowrap; max-width: 26vw; overflow: hidden; text-overflow: ellipsis; padding: 4px; }
 .breadcrumbs button:last-child { color: var(--ink); font-weight: 550; }
 .breadcrumbs button:hover { color: var(--highlight); }

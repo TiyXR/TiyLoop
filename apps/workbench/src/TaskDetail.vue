@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ElDrawer } from 'element-plus'
 import { Check, Paperclip, X } from '@lucide/vue'
-import { label, needsAction, type Task } from './demo'
+import { label, needsAction, ready, type Task } from './demo'
 
 defineProps<{ task: Task | null }>()
 defineEmits<{ close: []; action: [task: Task] }>()
@@ -21,7 +21,8 @@ defineEmits<{ close: []; action: [task: Task] }>()
         <strong>{{ label(task) }}</strong>
         <p v-if="task.state === 'needsMachine'">请选择出现问题的机器，方便按原步骤复现。</p>
         <p v-else-if="task.result">{{ task.result }}</p>
-        <button v-if="needsAction(task)" class="primary" @click="$emit('action', task)">
+        <button v-if="ready(task)" class="primary" @click="$emit('action', task)">去发布</button>
+        <button v-else-if="needsAction(task)" class="primary" @click="$emit('action', task)">
           {{ task.state === 'failed' ? '重新处理' : '选择机器' }}
         </button>
       </div>

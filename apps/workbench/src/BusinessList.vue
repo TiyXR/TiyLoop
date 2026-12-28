@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { Box, ChevronRight, Folder, Monitor, PackageCheck } from '@lucide/vue'
 import { products, type Page, type Product, type Project } from './demo'
 
-const props = defineProps<{ page: Page; product: Product | null; project: Project | null }>()
+defineProps<{ page: Page; product: Product | null; project: Project | null }>()
 defineEmits<{ select: [product: Product, project?: Project] }>()
-const versions = computed(() => {
-  const sites = props.project ? [props.project] : props.product?.projects ?? []
-  return [...new Set(sites.flatMap(p => [p.version, p.previous]))].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    .map(version => ({
-      version, projects: sites.filter(p => p.version === version).map(p => p.name),
-    }))
-})
 </script>
 
 <template>
@@ -26,7 +18,7 @@ const versions = computed(() => {
     <template v-else-if="page === 'projects' && product">
       <li v-for="item in product.projects" :key="item.name">
         <button @click="$emit('select', product, item)">
-          <Folder />{{ item.name }}<span>{{ item.version }}</span><ChevronRight />
+          <Folder />{{ item.name }}<span>{{ item.installations[0] }}</span><ChevronRight />
         </button>
       </li>
     </template>
@@ -34,20 +26,18 @@ const versions = computed(() => {
       <li v-for="name in project.machines" :key="name">
         <details>
           <summary><Monitor />{{ name }}<span class="available">在线</span><ChevronRight /></summary>
-          <p>后台可用 · 桌面可用 · 当前版本 {{ project.version }}</p>
+          <p>后台可用 · 桌面可用 · 当前版本 {{ project.installations[0] }}</p>
         </details>
       </li>
     </template>
-    <template v-else>
-      <li v-for="entry in versions" :key="entry.version">
+    <template v-else-if="page === 'deployments' && project">
+      <li v-for="(version, index) in project.installations" :key="version">
         <details>
-          <summary><PackageCheck />{{ entry.version }}
-            <span v-if="project">{{ project.version === entry.version ? '当前使用' : '历史版本' }}</span>
-            <span v-else>{{ entry.projects.length ? entry.projects.length + ' 个项目使用中' : '历史版本' }}</span>
+          <summary><PackageCheck />{{ version }}
+            <span>{{ index === 0 ? '当前使用' : '历史版本' }}</span>
             <ChevronRight />
           </summary>
-          <p v-if="project">{{ project.machines.join('、') }} · 已完成安装</p>
-          <p v-else>{{ entry.projects.join('、') || '暂无项目使用此版本' }}</p>
+          <p>{{ project.machines.join('、') }} · 已完成安装</p>
         </details>
       </li>
     </template>

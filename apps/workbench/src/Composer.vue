@@ -16,7 +16,7 @@ onUnmounted(() => window.clearTimeout(reset))
 const invalid = ref(false)
 const hint = computed(() => props.project
   ? '描述遇到的问题，例如「更新后无法打印出库单」'
-  : '描述想实现的功能，例如「报表可以按月份导出」')
+  : '想增加什么功能？例如「报表支持按月份导出」')
 
 watch(draft, value => {
   if (value.text.trim()) invalid.value = false
@@ -84,7 +84,7 @@ function submit() {
       </button>
       <button class="primary" type="submit" :disabled="!!submittedHeight">
         <template v-if="submittedHeight">已提交<Check /></template>
-        <template v-else>开始处理<ArrowUp /></template>
+        <template v-else>{{ project ? '开始处理' : '开始开发' }}<ArrowUp /></template>
       </button>
     </div>
   </form>

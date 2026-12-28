@@ -1,44 +1,65 @@
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 export interface Project {
   name: string
   machines: string[]
+  installations: string[]
+}
+
+export interface Release {
   version: string
-  previous: string
+  changes: { title: string; taskId?: number }[]
 }
 
 export interface Product {
   name: string
   color: 'violet' | 'teal' | 'coral'
   projects: Project[]
+  releases: Release[]
+  publishing?: Release
+  updating?: string[]
 }
 
-export const products: Product[] = [
+export const products = reactive<Product[]>([
   {
     name: '云仓管理', color: 'violet',
     projects: [
-      { name: '杭州中心仓', machines: ['一号工作台', '二号工作台'], version: '2.6.1', previous: '2.6.0' },
-      { name: '宁波配送仓', machines: ['出库工作台'], version: '2.6.0', previous: '2.5.8' },
-      { name: '苏州中转仓', machines: ['入库工作台'], version: '2.6.1', previous: '2.5.8' },
+      { name: '杭州中心仓', machines: ['一号工作台', '二号工作台'], installations: ['2.6.1', '2.6.0'] },
+      { name: '宁波配送仓', machines: ['出库工作台'], installations: ['2.6.0', '2.5.8'] },
+      { name: '苏州中转仓', machines: ['入库工作台'], installations: ['2.6.1', '2.5.8'] },
+    ],
+    releases: [
+      { version: '2.6.1', changes: [{ title: '库存明细显示批次号', taskId: 12 }] },
+      { version: '2.6.0', changes: [{ title: '支持多仓库存调拨' }] },
+      { version: '2.5.8', changes: [{ title: '优化出库单打印速度' }] },
     ],
   },
   {
     name: '门店助手', color: 'teal',
     projects: [
-      { name: '湖滨店', machines: ['前台收银机'], version: '1.8.3', previous: '1.8.2' },
-      { name: '万象城店', machines: ['一号收银机', '二号收银机'], version: '1.8.2', previous: '1.8.1' },
+      { name: '湖滨店', machines: ['前台收银机'], installations: ['1.8.3', '1.8.2'] },
+      { name: '万象城店', machines: ['一号收银机', '二号收银机'], installations: ['1.8.2', '1.8.1'] },
+    ],
+    releases: [
+      { version: '1.8.3', changes: [{ title: '优化小票打印排版' }] },
+      { version: '1.8.2', changes: [{ title: '支持查询交班记录' }] },
+      { version: '1.8.1', changes: [{ title: '显示门店今日销售额' }] },
     ],
   },
   {
     name: '协同办公', color: 'coral',
     projects: [
-      { name: '运营中心', machines: ['前台电脑'], version: '3.1.4', previous: '3.1.3' },
+      { name: '运营中心', machines: ['前台电脑'], installations: ['3.1.4', '3.1.3'] },
+    ],
+    releases: [
+      { version: '3.1.4', changes: [{ title: '支持按部门查询' }] },
+      { version: '3.1.3', changes: [{ title: '新增会议提醒' }] },
     ],
   },
-]
+])
 
 export type State = 'needsMachine' | 'failed' | 'working' | 'done'
-export type Page = 'tasks' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
+export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
 export type Draft = { text: string; conditions: string[]; attachments: string[] }
 
 export interface Task extends Draft {
@@ -60,8 +81,25 @@ export function subject(task: Task) {
   return task.text.split('\n', 1)[0]
 }
 
+export function releasedIn(task: Task) {
+  return task.product.releases.find(r => r.changes.some(c => c.taskId === task.id))?.version
+}
+
+export function publishing(task: Task) {
+  return task.product.publishing?.changes.some(c => c.taskId === task.id)
+}
+
+export function ready(task: Task) {
+  return !task.project && task.state === 'done' && !releasedIn(task) && !publishing(task)
+}
+
 export function label(task: Task) {
-  if (task.state === 'done') return task.project ? '已解决' : '已完成'
+  if (task.state === 'done') {
+    if (task.project) return '已解决'
+    if (publishing(task)) return '发布中'
+    const version = releasedIn(task)
+    return version ? '已发布 ' + version : '待发布'
+  }
   if (task.state === 'needsMachine') return '待补充'
   if (task.state === 'failed') return '未解决'
   return task.progress.at(-1) ?? '处理中'
@@ -98,6 +136,12 @@ function samples(): Task[] {
       progress: ['已确认分组方式', '正在开发'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
       state: 'done', progress: ['已调整小票宽度', '已复测打印'], result: '小票已能完整显示门店名称。' },
+    { ...base, id: 10, text: '库存不足时提醒采购', project: null, state: 'done', time: '昨天',
+      progress: ['已完成开发', '评审通过', '测试通过'], result: '库存低于预警值时会通知采购人员。' },
+    { ...base, id: 11, text: '入库单支持按供应商筛选', project: null, state: 'done', time: '昨天',
+      progress: ['已完成开发', '评审通过', '测试通过'], result: '已验证按供应商筛选和清空筛选。' },
+    { ...base, id: 12, text: '库存明细显示批次号', project: null, state: 'done', time: '周一',
+      progress: ['已完成开发', '评审通过', '测试通过'], result: '批次号已在库存明细中显示。' },
   ]
 }
 
@@ -109,13 +153,17 @@ export function usePreview() {
   const drafts = new Map<string, Draft>()
 
   function advance(task: Task) {
-    window.setTimeout(() => {
-      task.progress.push(task.project ? '正在复测' : '正在验证')
-    }, 3500)
+    if (task.project) {
+      window.setTimeout(() => task.progress.push('正在复测'), 3500)
+    } else {
+      window.setTimeout(() => task.progress.push('正在开发'), 1400)
+      window.setTimeout(() => task.progress.push('正在评审'), 3400)
+      window.setTimeout(() => task.progress.push('正在测试'), 5200)
+    }
     window.setTimeout(() => {
       task.state = 'done'
-      task.progress.push(task.project ? '原机复测通过' : '完成条件已核对')
-      task.result = task.project ? '已按原步骤复测，问题未再出现。' : '需求已完成，验证通过。'
+      task.progress.push(task.project ? '原机复测通过' : '评审与测试通过')
+      task.result = task.project ? '已按原步骤复测，问题未再出现。' : '功能已完成，评审和测试均已通过。'
     }, 7000)
   }
 
