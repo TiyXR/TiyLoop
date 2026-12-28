@@ -23,3 +23,13 @@ GET 原单和仅回查通过既有 Catalog 委托访问内部 `/internal/catalog
 ## 验证
 
 运行 `go build ./...` 和 `go test ./...`。测试通过 HTTP 合成双后端和测试存储验证契约、并发只派一次、两处丢回执、空或歧义回执、访问范围、缺失前提、旧尝试制品与非零退出。正式 MySQL 迁移、统一认证、真实 R01 Windows Runner、账号目录容量和 Release 占用联验待主控安排。
+
+### MySQL 8.4 定向验收
+
+`TestTaskMySQL84` 默认跳过。独立验收使用获准的空 MySQL 8.4 专库，库名以 `tiyloop_task_test_` 开头，测试账号仅能访问该库。通过受信方式把 `TIYLOOP_TASK_TEST_MYSQL_DSN` 和一致的 `TIYLOOP_TASK_TEST_MYSQL_SCHEMA` 注入测试进程，关闭 DSN 的 `multiStatements`。在 Task 模块运行一次。
+
+```text
+go test -mod=readonly -count=1 -timeout 60s -v -run '^TestTaskMySQL84$' .
+```
+
+测试先核对实际版本、指定库名和空库，再用现有 Store 迁移。通过真实数据库核对同键提交、跨人拒绝和关闭连接后回查，Catalog 和 LoopForge 仅使用本机合成夹具。测试保留一张表及一条合成记录供验收方复核，专库清理由验收方处理。
