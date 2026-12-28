@@ -1,0 +1,101 @@
+openapi: 3.1.1
+info:
+  title: TiyLoop Task
+  version: 0.1.0.0
+paths:
+  /api/task/v1/products/{productId}/requirements:
+    post:
+      operationId: submitRequirement
+      parameters:
+        - {name: productId, in: path, required: true, schema: {type: string}}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Stable across retries of the same submission by the same user. Only an expired submission with no recorded native write can be resumed.
+          schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Input'}
+      responses:
+        '201':
+          description: Task record created. Check status for execution.
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Task'}
+        '200':
+          description: The original task for this submission.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Task'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/task/v1/tasks/{taskId}:
+    get:
+      operationId: getTask
+      parameters:
+        - {name: taskId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Original task and latest observable status. GET never initiates a native write.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Task'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  responses:
+    Error:
+      description: Task error projected into a business code.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code:
+                enum: [invalid_submission, authentication_required, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
+  schemas:
+    Input:
+      type: object
+      required: [description, maintenanceLine]
+      properties:
+        description: {type: string, minLength: 1}
+        acceptanceCriteria:
+          type: array
+          default: []
+          maxItems: 50
+          items: {type: string, minLength: 1}
+        maintenanceLine: {type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'}
+        executionBindingId:
+          type: string
+          description: A machines[].id from the current Catalog context. Omit to use the developer's default.
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/Input'
+        - type: object
+          required: [id, url, productId, status]
+          properties:
+            id: {type: string}
+            url: {type: string}
+            productId: {type: string}
+            status:
+              enum: [accepted, blocked, queued, running, waiting, unknown, failed, stopped, passed]
+            startVersion: {type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'}
+            lastCheckedAt: {type: string, format: date-time}
+            blocker:
+              enum: [execution_machine_unavailable, upstream_unavailable, release_lock_required, read_only_context_unverified, execution_unconfirmed, submission_not_dispatched, dispatch_preflight_blocked, issue_confirmed_dispatch_not_started, execution_failed, result_unverified]
+            result:
+              type: object
+              required: [summary]
+              properties:
+                summary: {type: string}
