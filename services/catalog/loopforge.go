@@ -89,9 +89,6 @@ func (l *LoopForge) developmentFacts(ctx context.Context, caller Caller, scope P
 	if err != nil {
 		return developmentFacts{}, err
 	}
-	if project.ArchivedAt != nil {
-		return developmentFacts{}, errInvalidBinding
-	}
 	if scope.RepositoryID == "" {
 		return developmentFacts{}, errRepositoryUnconfigured
 	}
@@ -132,10 +129,16 @@ func (l *LoopForge) project(ctx context.Context, caller Caller, id string) (nati
 		return project, errInvalidBinding
 	}
 	err := l.read(ctx, caller, "/api/projects/"+url.PathEscape(id), &project)
-	if err == nil && (project.ID != id || strings.TrimSpace(project.Name) == "") {
-		err = errors.New("catalog: invalid project response")
+	if err != nil {
+		return project, err
 	}
-	return project, err
+	if project.ID != id || strings.TrimSpace(project.Name) == "" {
+		return project, errors.New("catalog: invalid project response")
+	}
+	if project.ArchivedAt != nil {
+		return project, errInvalidBinding
+	}
+	return project, nil
 }
 
 func (l *LoopForge) repository(ctx context.Context, caller Caller, id string) (nativeRepository, error) {
