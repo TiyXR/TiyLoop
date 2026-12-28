@@ -1,0 +1,242 @@
+package task
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"reflect"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Identity struct {
+	Actor              string
+	Catalog, LoopForge Delegation
+}
+
+type Input struct {
+	Description        string   `json:"description"`
+	AcceptanceCriteria []string `json:"acceptanceCriteria"`
+	MaintenanceLine    string   `json:"maintenanceLine"`
+	ExecutionBindingID string   `json:"executionBindingId,omitempty"`
+}
+
+type Selection struct {
+	ProductID, ProjectID, RepositoryID, MachineID, MaintenanceLine string
+}
+
+// ReadOnlyPlan is the approved fixture's fixed execution context. The provider
+// must verify the actual candidate enforces read-only checkout and execution,
+// intended user and machine, usable account/work directory and single-volume
+// capacity. A request body or a demo Catalog response cannot supply this plan.
+type ReadOnlyPlan struct {
+	StartVersion, StartCommit, WorkflowID, ResultNode, ArtifactName string
+	WorkflowVersion                                                 int
+	NativeUserID                                                    int64
+}
+
+type Result struct {
+	Summary string `json:"summary"`
+}
+
+type view struct {
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	ProductID string `json:"productId"`
+	Input
+	Status        string     `json:"status"`
+	StartVersion  string     `json:"startVersion,omitempty"`
+	Blocker       string     `json:"blocker,omitempty"`
+	Result        *Result    `json:"result,omitempty"`
+	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
+}
+
+type Settings struct {
+	Catalog, LoopForge *Client
+	Authenticate       func(*http.Request) (Identity, error)
+	// VerifyReadOnly is absent until the integration has a verified fixture.
+	// It must return false for all repository-writing workflows.
+	VerifyReadOnly func(context.Context, Identity, Selection) (ReadOnlyPlan, bool)
+}
+
+type service struct {
+	Settings
+	store storage
+	now   func() time.Time
+}
+
+func NewHandler(store *Store, settings Settings) http.Handler {
+	return newHandler(store, settings, time.Now)
+}
+
+func newHandler(store storage, settings Settings, now func() time.Time) http.Handler {
+	s := service{Settings: settings, store: store, now: now}
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store") })
+	router.POST("/api/task/v1/products/:productId/requirements", s.submit)
+	router.GET("/api/task/v1/tasks/:taskId", s.get)
+	return router
+}
+
+var (
+	linePattern    = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`)
+	keyPattern     = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
+	commitPattern  = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
+)
+
+func taskURL(id string) string { return "/api/task/v1/tasks/" + id }
+
+func reply(c *gin.Context, status int, row record) {
+	d := row.Data
+	c.JSON(status, view{
+		ID: row.ID, URL: taskURL(row.ID), ProductID: row.ProductID, Input: d.Request,
+		Status: d.Status, StartVersion: d.Plan.StartVersion, Blocker: d.Blocker,
+		Result: d.Result, LastCheckedAt: d.CheckedAt,
+	})
+}
+
+func fail(c *gin.Context, status int, code string) { c.JSON(status, gin.H{"code": code}) }
+
+func (s service) actor(c *gin.Context) (Identity, bool) {
+	if s.Authenticate != nil {
+		who, err := s.Authenticate(c.Request)
+		if err == nil && segment(who.Actor) {
+			return who, true
+		}
+	}
+	fail(c, http.StatusUnauthorized, "authentication_required")
+	return Identity{}, false
+}
+
+func decodeInput(c *gin.Context, input *Input) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(input); err != nil || decoder.Decode(new(any)) != io.EOF {
+		return false
+	}
+	input.Description = strings.TrimSpace(input.Description)
+	if input.Description == "" || len(input.Description) > 16000 ||
+		!linePattern.MatchString(input.MaintenanceLine) || len(input.MaintenanceLine) > 40 ||
+		(input.ExecutionBindingID != "" && !segment(input.ExecutionBindingID)) ||
+		len(input.AcceptanceCriteria) > 50 {
+		return false
+	}
+	if input.AcceptanceCriteria == nil {
+		input.AcceptanceCriteria = []string{}
+	}
+	for i, criterion := range input.AcceptanceCriteria {
+		input.AcceptanceCriteria[i] = strings.TrimSpace(criterion)
+		if input.AcceptanceCriteria[i] == "" || len(input.AcceptanceCriteria[i]) > 1000 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s service) authorize(c *gin.Context, who Identity, product string, write bool) (catalogContext, bool) {
+	scope, err := s.Catalog.catalog(c.Request.Context(), who, product)
+	var status backendStatus
+	if err == nil {
+		if write && !scope.CanDevelop {
+			fail(c, http.StatusForbidden, "development_forbidden")
+			return scope, false
+		}
+		return scope, true
+	}
+	switch {
+	case errors.As(err, &status) && status == http.StatusUnauthorized:
+		fail(c, http.StatusUnauthorized, "authentication_required")
+	case status == http.StatusNotFound || status == http.StatusForbidden:
+		code := "task_not_found"
+		if write {
+			code = "product_not_found"
+		}
+		fail(c, http.StatusNotFound, code)
+	case status == http.StatusConflict:
+		fail(c, http.StatusConflict, "development_context_blocked")
+	default:
+		fail(c, http.StatusServiceUnavailable, "catalog_unavailable")
+	}
+	return scope, false
+}
+
+func (s service) submit(c *gin.Context) {
+	who, ok := s.actor(c)
+	if !ok {
+		return
+	}
+	product, key := c.Param("productId"), c.GetHeader("Idempotency-Key")
+	var input Input
+	if !segment(product) || !keyPattern.MatchString(key) || !decodeInput(c, &input) {
+		fail(c, http.StatusBadRequest, "invalid_submission")
+		return
+	}
+	scope, ok := s.authorize(c, who, product, true)
+	if !ok {
+		return
+	}
+	id := rand.Text()
+	ctx := c.Request.Context()
+	row, err := s.store.create(ctx, record{
+		ID: id, Actor: who.Actor, ProductID: product, Key: key, Revision: 1,
+		Data: data{Request: input, Status: "accepted"},
+	})
+	if err != nil {
+		fail(c, http.StatusServiceUnavailable, "task_unavailable")
+		return
+	}
+	if row.ID != id {
+		if !reflect.DeepEqual(row.Data.Request, input) {
+			fail(c, http.StatusConflict, "submission_key_conflict")
+			return
+		}
+		reply(c, http.StatusOK, row)
+		return
+	}
+	s.start(ctx, who, scope, row)
+	saved, err := s.store.find(ctx, id)
+	if err != nil {
+		fail(c, http.StatusServiceUnavailable, "task_unavailable")
+		return
+	}
+	c.Header("Location", taskURL(id))
+	reply(c, http.StatusCreated, saved)
+}
+
+func (s service) get(c *gin.Context) {
+	who, ok := s.actor(c)
+	if !ok {
+		return
+	}
+	id := c.Param("taskId")
+	if !segment(id) {
+		fail(c, http.StatusNotFound, "task_not_found")
+		return
+	}
+	ctx := c.Request.Context()
+	row, err := s.store.find(ctx, id)
+	if errors.Is(err, errMissing) {
+		fail(c, http.StatusNotFound, "task_not_found")
+		return
+	}
+	if err != nil {
+		fail(c, http.StatusServiceUnavailable, "task_unavailable")
+		return
+	}
+	if _, ok := s.authorize(c, who, row.ProductID, false); !ok {
+		return
+	}
+	// A product reader can see the saved business result. Only the original
+	// actor's verified delegation is used to refresh an execution.
+	if row.Actor == who.Actor {
+		row = s.refresh(ctx, who, row)
+	}
+	reply(c, http.StatusOK, row)
+}
