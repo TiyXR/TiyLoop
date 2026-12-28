@@ -143,7 +143,7 @@ export async function getProductName(productId: string, signal: AbortSignal) {
   const { products } = await request('/api/catalog/v1/products', 'GET', { signal })
   if (!Array.isArray(products)) throw new Error('无法核对产品列表')
   const matches = products.filter((item: { id?: unknown } | null) => item?.id === productId)
-  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404)
+  if (matches.length === 0) throw new ApiError(errors.product_not_found, 404, 'product_not_found')
   const name: unknown = matches[0]?.name
   if (matches.length !== 1 || typeof name !== 'string' || !name.trim()) throw new Error('无法核对产品列表')
   return name.trim()
