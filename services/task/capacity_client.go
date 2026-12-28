@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 )
 
 var (
@@ -38,16 +39,29 @@ type CapacityReservation struct {
 	OperationID string `json:"operationId"`
 	RunnerID    string `json:"runnerId"`
 	CapacityBinding
-	State   string `json:"state"`
-	Outcome string `json:"outcome,omitempty"`
+	State              string                      `json:"state"`
+	Outcome            string                      `json:"outcome,omitempty"`
+	FinishConfirmation *CapacityFinishConfirmation `json:"finishConfirmation,omitempty"`
 }
 
-// CapacityReceipt records Task's conclusion on the original execution.
-// Catalog separately verifies its operation-specific settlement measurement.
+type CapacityFinishConfirmation struct {
+	ID          string    `json:"id"`
+	Outcome     string    `json:"outcome"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
+}
+
+// CapacityReceipt records Task's durable conclusion on the original execution.
 type CapacityReceipt struct {
 	OperationID string
 	Outcome     string
 	Stopped     bool
+}
+
+// CapacityMeasurement is supplied by the trusted measurement handoff after
+// confirmation commits. Catalog verifies the actual protected volume facts.
+type CapacityMeasurement struct {
+	OperationID, ConfirmationID, BindingRevision string
+	MeasuredAt                                   time.Time
 }
 
 type CapacityProblem struct {
@@ -71,6 +85,21 @@ func (b CapacityBinding) valid() bool { return segment(b.BindingRevision) && b.B
 
 func capacityOutcome(value string) bool { return value == "not_started" || value == "stopped" }
 
+func (f CapacityFinishConfirmation) valid() bool {
+	_, offset := f.ConfirmedAt.Zone()
+	return keyPattern.MatchString(f.ID) && capacityOutcome(f.Outcome) && !f.ConfirmedAt.IsZero() && offset == 0
+}
+
+func (f CapacityFinishConfirmation) matches(other *CapacityFinishConfirmation) bool {
+	return other != nil && f.ID == other.ID && f.Outcome == other.Outcome && f.ConfirmedAt.Equal(other.ConfirmedAt)
+}
+
+type capacityFinishRequest struct {
+	Phase          string `json:"phase"`
+	Outcome        string `json:"outcome"`
+	ConfirmationID string `json:"confirmationId,omitempty"`
+}
+
 // Reserve sends only the persisted runner and template choice. An uncertain
 // response must be recovered with Lookup on the same operation.
 func (c *CapacityClient) Reserve(ctx context.Context, who Identity, op CapacityOperation) (CapacityReservation, error) {
@@ -90,7 +119,9 @@ func (c *CapacityClient) Lookup(ctx context.Context, who Identity, op CapacityOp
 	return c.exchange(ctx, who, op, frozen, http.MethodGet, nil)
 }
 
-func (c *CapacityClient) Finish(ctx context.Context, who Identity, op CapacityOperation, frozen CapacityBinding, receipt CapacityReceipt) (CapacityReservation, error) {
+// ConfirmFinish records termination without releasing capacity. On an
+// unconfirmed result the caller must use Lookup on the original operation.
+func (c *CapacityClient) ConfirmFinish(ctx context.Context, who Identity, op CapacityOperation, frozen CapacityBinding, receipt CapacityReceipt) (CapacityReservation, error) {
 	if !frozen.valid() || receipt.OperationID != op.OperationID || !receipt.Stopped || !capacityOutcome(receipt.Outcome) {
 		return CapacityReservation{}, ErrCapacityInvalidInput
 	}
@@ -99,15 +130,41 @@ func (c *CapacityClient) Finish(ctx context.Context, who Identity, op CapacityOp
 		return CapacityReservation{}, err
 	}
 	if row.State == "held" {
-		body := struct {
-			Outcome string `json:"outcome"`
-		}{receipt.Outcome}
+		body := capacityFinishRequest{Phase: "confirm", Outcome: receipt.Outcome}
 		row, err = c.exchange(ctx, who, op, frozen, http.MethodPost, body)
 		if err != nil {
 			return CapacityReservation{}, err
 		}
 	}
-	if row.State != "finished" || row.Outcome != receipt.Outcome {
+	if row.FinishConfirmation == nil || row.FinishConfirmation.Outcome != receipt.Outcome {
+		return CapacityReservation{}, ErrCapacityUnconfirmed
+	}
+	return row, nil
+}
+
+// Settle is called only after the trusted host has measured the original volume
+// for the committed confirmation. It never submits measurement values to Catalog.
+func (c *CapacityClient) Settle(ctx context.Context, who Identity, op CapacityOperation, frozen CapacityBinding, confirmed CapacityFinishConfirmation, measurement CapacityMeasurement) (CapacityReservation, error) {
+	if !frozen.valid() || !confirmed.valid() || measurement.OperationID != op.OperationID ||
+		measurement.ConfirmationID != confirmed.ID || measurement.BindingRevision != frozen.BindingRevision ||
+		!measurement.MeasuredAt.After(confirmed.ConfirmedAt) {
+		return CapacityReservation{}, ErrCapacityInvalidInput
+	}
+	row, err := c.Lookup(ctx, who, op, frozen)
+	if err != nil {
+		return CapacityReservation{}, err
+	}
+	if !confirmed.matches(row.FinishConfirmation) {
+		return CapacityReservation{}, ErrCapacityUnconfirmed
+	}
+	if row.State == "finishing" {
+		body := capacityFinishRequest{Phase: "settle", Outcome: confirmed.Outcome, ConfirmationID: confirmed.ID}
+		row, err = c.exchange(ctx, who, op, frozen, http.MethodPost, body)
+		if err != nil {
+			return CapacityReservation{}, err
+		}
+	}
+	if row.State != "finished" || !confirmed.matches(row.FinishConfirmation) {
 		return CapacityReservation{}, ErrCapacityUnconfirmed
 	}
 	return row, nil
@@ -129,7 +186,10 @@ func (c *CapacityClient) exchange(ctx context.Context, who Identity, op Capacity
 		return CapacityReservation{}, ErrCapacityUnconfirmed
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK && !(method == http.MethodPut && resp.StatusCode == http.StatusCreated) {
+	finish, finishingRequest := body.(capacityFinishRequest)
+	confirming := method == http.MethodPost && finishingRequest && finish.Phase == "confirm"
+	if resp.StatusCode != http.StatusOK && !(method == http.MethodPut && resp.StatusCode == http.StatusCreated) &&
+		!(confirming && resp.StatusCode == http.StatusAccepted) {
 		return CapacityReservation{}, readCapacityProblem(resp)
 	}
 	var row CapacityReservation
@@ -138,9 +198,21 @@ func (c *CapacityClient) exchange(ctx context.Context, who Identity, op Capacity
 		(frozen != (CapacityBinding{}) && row.CapacityBinding != frozen) {
 		return CapacityReservation{}, ErrCapacityUnconfirmed
 	}
-	if (row.State == "held" && row.Outcome == "") ||
-		(resp.StatusCode == http.StatusOK && row.State == "finished" && capacityOutcome(row.Outcome)) {
-		return row, nil
+	confirmation := row.FinishConfirmation
+	switch row.State {
+	case "held":
+		if method != http.MethodPost && row.Outcome == "" && confirmation == nil {
+			return row, nil
+		}
+	case "finishing":
+		if ((method != http.MethodPost && resp.StatusCode == http.StatusOK) || (confirming && resp.StatusCode == http.StatusAccepted)) &&
+			row.Outcome == "" && confirmation != nil && confirmation.valid() {
+			return row, nil
+		}
+	case "finished":
+		if resp.StatusCode == http.StatusOK && confirmation != nil && confirmation.valid() && row.Outcome == confirmation.Outcome {
+			return row, nil
+		}
 	}
 	return CapacityReservation{}, ErrCapacityUnconfirmed
 }

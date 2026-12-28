@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -22,8 +23,8 @@ type WritePrerequisites struct {
 	CapacityBinding
 }
 
-// CurrentCapacityPlan comes from the trusted host's current write plan. The
-// Catalog development context exposes machine state but omits binding revision.
+// CurrentCapacityPlan is the trusted host's write plan. A separate live Catalog
+// response verifies that the selected runner is still using the same binding.
 type CurrentCapacityPlan struct {
 	RunnerID, TemplateID string
 	CapacityBinding
@@ -59,8 +60,27 @@ func VerifyWritePrerequisites(ctx context.Context, who Identity, release *Releas
 	current, err := capacity.client.catalog(ctx, who, target.ProductID)
 	if err != nil || current.Source != "live" || !current.CanDevelop ||
 		current.DevelopmentProject.ID != target.ProjectID || current.Repository.ID != target.RepositoryID ||
-		machine(current, target.MachineID) != target.MachineID {
+		!matchesLiveCapacity(current, plan) {
 		return ErrWriteContextUnconfirmed
 	}
 	return nil
+}
+
+func matchesLiveCapacity(current catalogContext, plan CurrentCapacityPlan) bool {
+	matched := false
+	for _, runner := range current.Machines {
+		if runner.ID != plan.RunnerID {
+			continue
+		}
+		var live struct {
+			TemplateID string `json:"templateId"`
+			CapacityBinding
+		}
+		if matched || runner.State != "selectable" || json.Unmarshal(runner.Capacity, &live) != nil ||
+			live.TemplateID != plan.TemplateID || live.CapacityBinding != plan.CapacityBinding {
+			return false
+		}
+		matched = true
+	}
+	return matched
 }
