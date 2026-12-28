@@ -3,8 +3,8 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { ArrowUp, Check, ListChecks, Paperclip, Plus, X } from '@lucide/vue'
 import { emptyDraft, type Draft } from './demo'
 
-const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft>; base?: string }>()
-const emit = defineEmits<{ submit: [value: Draft] }>()
+const props = defineProps<{ project: boolean; draftId: string; drafts: Map<string, Draft>; base?: string; locked?: boolean }>()
+const emit = defineEmits<{ submit: [value: Draft, accepted: () => void] }>()
 const draft = ref(props.drafts.get(props.draftId) ?? emptyDraft())
 const picker = ref<HTMLInputElement>()
 const fields = ref<HTMLInputElement[]>([])
@@ -38,19 +38,20 @@ async function addCondition() {
 }
 
 function submit() {
-  if (submittedHeight.value) return
+  if (submittedHeight.value || props.locked) return
   if (!draft.value.text.trim()) {
     invalid.value = true
     input.value?.focus()
     return
   }
-  // Hold the button in place while the extra fields collapse. A second
-  // pointer click must not hit the task row that moves up underneath it.
-  submittedHeight.value = form.value!.offsetHeight
-  reset = window.setTimeout(() => { submittedHeight.value = 0 }, 850)
-  emit('submit', draft.value)
-  draft.value = emptyDraft()
-  input.value?.focus()
+  // Keep the draft if another window gets the line first.
+  emit('submit', draft.value, () => {
+    if (!form.value) return
+    submittedHeight.value = form.value.offsetHeight
+    reset = window.setTimeout(() => { submittedHeight.value = 0 }, 850)
+    draft.value = emptyDraft()
+    input.value?.focus()
+  })
 }
 </script>
 
@@ -82,7 +83,7 @@ function submit() {
       <button type="button" class="soft-btn" @click="addCondition">
         <Plus v-if="draft.conditions.length"/><ListChecks v-else />{{ draft.conditions.length ? '再加一条' : '完成条件' }}
       </button>
-      <button class="primary" type="submit" :disabled="!!submittedHeight">
+      <button class="primary" type="submit" :disabled="!!submittedHeight || locked">
         <template v-if="submittedHeight">已提交<Check /></template>
         <template v-else>{{ project ? '开始处理' : '开始开发' }}<ArrowUp /></template>
       </button>

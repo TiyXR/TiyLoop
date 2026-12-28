@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue'
 import { currentRelease, lineFor } from './maintenance'
+import { delay, writeLine } from './line-lock'
 
 export type MaintenanceLine = `${number}.${number}.${number}`
 export type Version = `${MaintenanceLine}.${number}`
@@ -71,7 +72,7 @@ export const products = reactive<Product[]>([
   },
 ])
 
-export type State = 'needsMachine' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'done'
+export type State = 'needsMachine' | 'needsRepair' | 'needsPatch' | 'needsUpdate' | 'failed' | 'working' | 'done'
 export type Page = 'tasks' | 'features' | 'products' | 'projects' | 'releases' | 'machines' | 'deployments' | 'inbox'
 export type Draft = { text: string; conditions: string[]; attachments: string[] }
 
@@ -91,7 +92,7 @@ export interface Task extends Draft {
 }
 
 export function isDelivery(task: Task) {
-  return task.state === 'needsPatch' || task.state === 'needsUpdate'
+  return task.state === 'needsRepair' || task.state === 'needsPatch' || task.state === 'needsUpdate'
 }
 
 export function needsAction(task: Task) {
@@ -122,6 +123,7 @@ export function label(task: Task) {
     return version ? '已发布 ' + version : '待发布'
   }
   if (task.state === 'needsMachine') return '待补充'
+  if (task.state === 'needsRepair') return '待修复'
   if (task.state === 'needsPatch') return '待发布补丁'
   if (task.state === 'needsUpdate') return '待现场复测'
   if (task.state === 'failed') return '未解决'
@@ -160,7 +162,7 @@ function samples(): Task[] {
       machine: '出库工作台', startVersion: '2.6.1.0', fix: { base: '2.6.1.0', summary: '库存明细显示批次号', version: '2.6.1.1' },
       progress: ['已核对现场版本 2.6.1.0', '已有补丁 2.6.1.1 包含修复'] },
     { ...base, id: 8, text: '盘点表支持按货架分组导出', project: null, line: warehouse.lines[0], state: 'working', time: '昨天',
-      progress: ['已确认分组方式', '正在开发'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
+      progress: ['已确认分组方式', '正在分析'], conditions: ['每个货架分组单独小计', '显示整仓合计'] },
     { ...base, id: 9, text: '小票底部的门店名称显示不全', product: shop, project: shop.projects[0], time: '周一',
       state: 'done', progress: ['已调整小票宽度', '已复测打印'], result: '小票已能完整显示门店名称。' },
     { ...base, id: 10, text: '库存不足时提醒采购', project: null, line: warehouse.lines[0], state: 'done', time: '昨天',
@@ -189,7 +191,7 @@ export function retest(task: Task, version: Version) {
   }, 1400)
 }
 
-export function investigate(task: Task) {
+export async function investigate(task: Task) {
   const site = task.project!
   const version = site.installations[0]
   task.state = 'working'
@@ -197,21 +199,34 @@ export function investigate(task: Task) {
   task.machine ??= site.machines[0]
   task.progress.push('正在调查')
   if (task.localFix) {
-    window.setTimeout(() => {
-      task.progress.push(task.localFix!)
-      retest(task, version)
-    }, 3500)
+    await delay(3500)
+    task.progress.push(task.localFix)
+    return retest(task, version)
+  }
+  await delay(2000)
+  task.progress.push('已核对现场版本 ' + version)
+  await repair(task)
+}
+
+export async function repair(task: Task) {
+  const version = task.startVersion!
+  const line = lineFor(task.product, version)
+  if (task.project!.installations[0] !== version) {
+    task.state = 'needsRepair'
     return
   }
   // New issues simulate a code fix. Keep the site report out of product release notes.
-  const base = currentRelease(task.product, lineFor(task.product, version))!.version
-  task.fix = { base, summary: task.fix?.summary ?? '修复现场反馈的运行异常' }
-  window.setTimeout(() => task.progress.push('已核对现场版本 ' + version, '正在修复'), 3500)
-  window.setTimeout(() => task.progress.push('正在评审和测试'), 5200)
-  window.setTimeout(() => {
+  const started = await writeLine(task.product, line, '修复', async () => {
+    const base = currentRelease(task.product, line)!.version
+    task.fix = { base, summary: task.fix?.summary ?? '修复现场反馈的运行异常' }
+    task.state = 'working'
+    task.progress.push('正在修复')
+    window.setTimeout(() => task.progress.push('正在评审和测试'), 3200)
+    await delay(5000)
     task.state = 'needsPatch'
     task.progress.push('评审与测试通过')
-  }, 7000)
+  })
+  if (!started) task.state = 'needsRepair'
 }
 
 // The design preview never sends requests. Only new submissions and explicit
@@ -221,29 +236,30 @@ export function usePreview() {
   let nextId = tasks.value.length + 1
   const drafts = new Map<string, Draft>()
 
-  function advance(task: Task) {
-    if (task.project) return investigate(task)
-    task.progress.push('正在分析')
-    window.setTimeout(() => task.progress.push('正在开发'), 1400)
-    window.setTimeout(() => task.progress.push('正在评审'), 3400)
-    window.setTimeout(() => task.progress.push('正在测试'), 5200)
-    window.setTimeout(() => {
+  function submit(product: Product, project: Project | null, draft: Draft, accepted: () => void, line?: Line) {
+    if (!draft.text.trim()) return
+    function createTask() {
+      tasks.value.unshift({
+        id: nextId++, product, project, line: project ? undefined : line, state: 'working', time: '刚刚',
+        startVersion: !project && line ? currentRelease(product, line)?.version ?? line.base : undefined,
+        text: draft.text.trim(), conditions: draft.conditions.map(c => c.trim()).filter(Boolean),
+        attachments: [...draft.attachments], progress: [],
+      })
+      accepted()
+      return tasks.value[0]
+    }
+    if (project) return investigate(createTask())
+    if (line) return writeLine(product, line, '开发', async () => {
+      const task = createTask()
+      task.progress.push('正在分析')
+      window.setTimeout(() => task.progress.push('正在开发'), 1400)
+      window.setTimeout(() => task.progress.push('正在评审'), 3400)
+      window.setTimeout(() => task.progress.push('正在测试'), 5200)
+      await delay(7000)
       task.state = 'done'
       task.progress.push('评审与测试通过')
       task.result = '功能已完成，评审和测试均已通过。'
-    }, 7000)
-  }
-
-  function submit(product: Product, project: Project | null, draft: Draft, line?: Line) {
-    if (!draft.text.trim() || (!project && (!line || !product.lines.includes(line)))) return
-    const task: Task = {
-      id: nextId++, product, project, line: project ? undefined : line, state: 'working', time: '刚刚',
-      startVersion: !project && line ? currentRelease(product, line)?.version ?? line.base : undefined,
-      text: draft.text.trim(), conditions: draft.conditions.map(c => c.trim()).filter(Boolean),
-      attachments: [...draft.attachments], progress: [],
-    }
-    tasks.value.unshift(task)
-    advance(tasks.value[0])
+    })
   }
 
   function resume(task: Task, machine?: string) {
@@ -261,7 +277,7 @@ export function usePreview() {
     tasks.value.splice(tasks.value.findIndex(t => t.id === task.id), 1)
     tasks.value.unshift(task)
     if (task.fix?.version) task.state = 'needsUpdate'
-    else advance(task)
+    else investigate(task)
   }
 
   return { tasks, drafts, submit, resume }

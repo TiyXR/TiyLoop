@@ -4,6 +4,7 @@ import { ArrowRight, CircleCheck, CircleDashed, Package, Rocket } from '@lucide/
 import ReleaseHistory from './ReleaseHistory.vue'
 import { ready, subject, type Line, type Product, type Task } from './demo'
 import { currentRelease } from './maintenance'
+import { lineActivity } from './line-lock'
 import { edition, nextVersion, previewRelease } from './release-preview'
 
 const props = defineProps<{ product: Product; line: Line; tasks: Task[] }>()
@@ -19,7 +20,7 @@ watch(latest, () => {
 })
 
 function publish() {
-  if (previewRelease(props.product, props.line, props.tasks, picked.value)) picked.value = []
+  previewRelease(props.product, props.line, props.tasks, picked.value, () => { picked.value = [] })
 }
 </script>
 
@@ -51,7 +52,7 @@ function publish() {
       </fieldset>
       <div class="release-footer">
         <span>{{ picked.length ? '已选 ' + picked.length + ' 项，发布不会自动更新项目' : '请勾选要发布的功能' }}</span>
-        <button class="primary" :disabled="!picked.length" @click="publish">
+        <button class="primary" :disabled="!picked.length || !!lineActivity(product, line)" @click="publish">
           <Rocket />发布 {{ candidate }}
         </button>
       </div>

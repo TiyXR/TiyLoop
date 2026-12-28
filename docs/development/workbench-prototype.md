@@ -36,6 +36,12 @@
 
 每条线的发布选择独立保留。已提交的任务、发布中的版本和更新中的项目不会跟随下拉框切换。发布与更新分别操作，旧线补丁只更新已在该线的项目。演示允许新线首发时主动选择升级较早版本的项目，不做降级。
 
+## 同一条线正在使用
+
+在同一浏览器的两个窗口打开同一份原型，分别选择同一产品的同一条维护线。第一个窗口开始开发，另一个窗口显示「另一窗口正在开发」，保留草稿，阻止再次开发、修复与发布。另一条线仍可用。原操作完成后恢复入口，不替任何人自动提交。现场仍可报障，需改代码时在原问题中提示等待，解锁后点「继续修复」。调整设置和复测不占用代码维护线。
+
+演示按窗口区分操作人，只共享占用状态，各窗口的示例任务和版本各自独立。关闭演示窗口会终止其本地计时任务。正式环境依赖[服务端记录与原运行核对](../architecture/overview.md)，不能用关页解除后台任务的占用。
+
 ## 给产品增加功能
 
 1. 在项目页的产品分组点「需求开发」。输入想要的功能，例如「缺货时提醒采购」，点「开始开发」。演示依次显示分析、开发、评审、测试，完成后进入「待发布」。
@@ -65,6 +71,8 @@ npm run build
 `npm test` 会检查类型、重新构建，并用本机 Edge 无头运行交互用例。已有其他 Playwright 支持的浏览器时可设置 `TEST_BROWSER` 选择对应通道。源码见[工作台模块](../../apps/workbench/src/App.vue)、[常用操作用例](../../apps/workbench/tests/workbench.test.mjs)与[多线发布用例](../../apps/workbench/tests/maintenance.test.mjs)。
 
 ## 设计选型
+
+同一浏览器的离线演示使用浏览器原生 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request) 独占写操作，借助 [Broadcast Channel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) 告知其他窗口动作。无需新增依赖、轮询或用本地存储抢锁。按产品和维护线统一限制开发、修复和发布，取代仅依赖发布中标志的判断。跨设备的正式裁决沿用[既定技术栈和许可](../architecture/technology.md)，用 [GORM 事务](https://gorm.io/docs/transactions.html) 与 [MySQL 8.4 行锁](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)保护占用登记，不另建锁服务。
 
 参考 [GitLab 的发布与环境部署记录](https://docs.gitlab.com/user/get_started/get_started_deploy_release/)，复用现有发布和项目更新逻辑、[Vue 3.5.48 的计算属性](https://vuejs.org/guide/essentials/computed.html)与 [Element Plus 2.14.10 的抽屉](https://element-plus.org/en-US/component/drawer.html)（均为 MIT）。工作台补充现场问题和修复版本的关联、原项目操作与复测结论，移除所有现场问题到时自动解决的演示逻辑。不增加依赖，不接入外部发布平台。
 

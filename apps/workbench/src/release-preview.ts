@@ -1,5 +1,6 @@
 import { ready, type Line, type Product, type Project, type Release, type Task, type Version } from './demo'
 import { compareNumbers, currentRelease, lineFor } from './maintenance'
+import { delay, writeLine } from './line-lock'
 
 export function edition(version: Version) {
   const patch = version.split('.')[3]
@@ -13,26 +14,26 @@ export function nextVersion(product: Product, line: Line): Version {
   return `${line.code}.${next}`
 }
 
-export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[]) {
+export function previewRelease(product: Product, line: Line, tasks: Task[], selected: number[], started: () => void) {
   const changes = tasks
     .filter(t => t.product === product && t.line === line && ready(t) && selected.includes(t.id))
     .map(t => ({ taskId: t.id, title: t.text }))
-  if (changes.length !== selected.length) return false
-  return publishChanges(product, line, changes)
+  if (changes.length === selected.length) return publishChanges(product, line, changes, started)
 }
 
-export function publishChanges(product: Product, line: Line, changes: Release['changes'], published?: (version: Version) => void) {
-  if (!product.lines.includes(line) || line.publishing || !changes.length) return false
-  // Freeze the chosen items. A different feature finishing cannot enter this release.
-  const snapshot = { version: nextVersion(product, line), changes }
-  line.publishing = snapshot
-  window.setTimeout(() => {
+export function publishChanges(product: Product, line: Line, changes: Release['changes'],
+  started: () => void, published?: (version: Version) => void) {
+  if (!changes.length) return
+  return writeLine(product, line, '发布', async () => {
+    const snapshot = { version: nextVersion(product, line), changes }
+    line.publishing = snapshot
+    started()
+    await delay(1500)
     product.releases.push(snapshot)
     product.releases.sort((a, b) => compareNumbers(b.version, a.version))
     line.publishing = undefined
     published?.(snapshot.version)
-  }, 1500)
-  return true
+  })
 }
 
 export function updateBlock(site: Project, version: Version) {

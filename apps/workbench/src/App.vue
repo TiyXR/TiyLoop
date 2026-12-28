@@ -12,6 +12,7 @@ import Versions from './Versions.vue'
 import { draftKey, isDelivery, needsAction, products, ready, subject, usePreview, type Draft, type Line, type Page, type Product, type Project, type Task } from './demo'
 import { currentRelease } from './maintenance'
 import { performSiteAction } from './site-preview'
+import { lineActivity, supportsLineLock } from './line-lock'
 
 const { tasks, drafts, submit, resume } = usePreview()
 const product = shallowRef<Product | null>(products[0])
@@ -19,6 +20,7 @@ const project = shallowRef<Project | null>(products[0].projects[0])
 const page = ref<Page>('tasks')
 const selectedLines = ref<Record<string, Line>>({})
 const line = computed(() => product.value && (selectedLines.value[product.value.name] ?? product.value.lines[0]))
+const busy = computed(() => product.value && line.value && lineActivity(product.value, line.value))
 const scopeKey = computed(() => product.value ? draftKey(product.value, project.value, line.value ?? undefined) : '')
 const releasePicks = ref<Record<string, number[]>>({})
 const query = ref('')
@@ -111,7 +113,7 @@ function selectLine(target: Line) {
   const group = product.value
   if (!group || !group.lines.includes(target)) return
   // Explicitly changing the composer target keeps unsent text with the form.
-  if (page.value === 'features' && line.value !== target) {
+  if (page.value === 'features' && line.value !== target && !busy.value) {
     const key = draftKey(group, null, target)
     const draft = drafts.get(scopeKey.value)
     const other = drafts.get(key)
@@ -156,11 +158,13 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
-function create(draft: Draft) {
+function create(draft: Draft, accepted: () => void) {
   if (!product.value) return
-  submit(product.value, project.value, draft, line.value ?? undefined)
-  list.value?.reset()
-  notice.value = null
+  submit(product.value, project.value, draft, () => {
+    accepted()
+    list.value?.reset()
+    notice.value = null
+  }, line.value ?? undefined)
 }
 
 function action(task: Task) {
@@ -252,10 +256,13 @@ function afterResume(task: Task) {
           </div>
           <LinePicker v-if="product && line && (page === 'features' || page === 'releases')"
             :key="product.name" :product="product" :line="line" @select="selectLine" @created="develop" />
+          <p v-if="busy && (page === 'features' || page === 'releases')" class="line-busy" role="status">
+            {{ busy }}<template v-if="supportsLineLock">，完成后自动解锁</template>
+          </p>
           <template v-if="page === 'tasks' || page === 'inbox' || page === 'features'">
             <Composer v-if="product && (project || page === 'features')" :key="scopeKey" :draft-id="scopeKey"
               :project="!!project" :drafts="drafts" :base="!project && line ? currentRelease(product, line)?.version : undefined"
-              @submit="create" />
+              :locked="!project && !!busy" @submit="create" />
             <div v-if="searchOpen" class="search-box">
               <Search />
               <input ref="searchBox" v-model="query" placeholder="搜索任务、产品或项目" aria-label="搜索全部任务"

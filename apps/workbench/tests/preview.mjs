@@ -9,8 +9,9 @@ before(async () => {
 })
 after(async () => browser?.close())
 
-export async function open(t, width = 1366) {
-  const page = await browser.newPage({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
+export async function open(t, width = 1366, context) {
+  const session = context ?? await browser.newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
+  const page = await session.newPage()
   const errors = []
   page.setDefaultTimeout(4000)
   page.on('pageerror', error => errors.push(error.message))
@@ -20,6 +21,7 @@ export async function open(t, width = 1366) {
   })
   t.after(async () => {
     await page.close()
+    if (!context) await session.close()
     assert.deepEqual(errors, [])
   })
   await page.goto(preview)

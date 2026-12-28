@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Package, PackageCheck, Search, X } from '@lucide/vue'
+import { ArrowRight, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleX, Package, PackageCheck, Search, Wrench, X } from '@lucide/vue'
 import { label, needsAction, publishing, ready, releasedIn, subject, type Task } from './demo'
 import { siteStep } from './site-preview'
 
@@ -29,7 +29,7 @@ const items = computed(() => groups.value.find(g => g.key === tab.value)!.items.
   const step = siteStep(task)
   return { task, step, subtitle: [rowScope(task), step?.hint].filter(Boolean).join(' · ') }
 }))
-const icons = { needsMachine: CircleAlert, needsPatch: Package, needsUpdate: PackageCheck, failed: CircleX, working: CircleDashed, done: CircleCheck }
+const icons = { needsMachine: CircleAlert, needsRepair: Wrench, needsPatch: Package, needsUpdate: PackageCheck, failed: CircleX, working: CircleDashed, done: CircleCheck }
 const rowScope = (task: Task) => {
   if (props.project || props.features) return ''
   const target = task.project?.name ?? '维护线 ' + task.line?.code

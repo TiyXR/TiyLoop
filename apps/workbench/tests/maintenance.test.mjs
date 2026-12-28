@@ -11,6 +11,7 @@ async function productPage(t, width) {
   const develop = async title => {
     await ui.box('描述需求').fill(title)
     await ui.button('开始开发').click()
+    await ui.row(title).waitFor()
     await ui.page.clock.fastForward(7100)
   }
   return { ...ui, line, check, go, develop }
@@ -57,6 +58,7 @@ test('创建前检查三段和重复，允许取消。新线从指定版本起�
   await go('对账单支持预览')
   assert.equal(await page.getByRole('checkbox').count(), 1)
   await button('发布 2.7.0.0').click()
+  await page.getByText('正在发布 2.7.0.0', { exact: true }).waitFor()
   await page.clock.fastForward(1600)
   await button('给 2.7.0.0 打补丁').waitFor()
   assert.equal(await page.locator('main').evaluate(el => el.scrollWidth > el.clientWidth), false)
@@ -70,6 +72,7 @@ test('可以写完再选开发目标，提交后切换和检索不改目标，�
   await line.selectOption('2.6.1')
   assert.equal(await box('描述需求').inputValue(), title)
   await button('开始开发').click()
+  await row(title).waitFor()
   await line.selectOption('2.6.2')
   await page.clock.fastForward(7200)
   assert.equal(await row(title).count(), 0)
@@ -111,9 +114,11 @@ test('两线同时发布，旧线补丁只更新同线项目，切换时不改�
   await line.selectOption('2.6.2')
   await check('库存不足时提醒采购').check()
   await button('发布 2.6.2.0').click()
+  await page.getByText('正在发布 2.6.2.0', { exact: true }).waitFor()
   await line.selectOption('2.6.1')
   assert.equal(await check(title).isChecked(), true)
   await button('发布 2.6.1.2').click()
+  await page.getByText('正在发布 2.6.1.2', { exact: true }).waitFor()
   await page.clock.fastForward(1600)
   const versions = page.locator('.versions summary bdi')
   assert.deepEqual((await versions.allTextContents()).slice(0, 2), ['2.6.2.0', '2.6.1.2'])

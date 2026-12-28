@@ -5,6 +5,7 @@ import { ChevronRight, Package, X } from '@lucide/vue'
 import type { Line, Product, Version } from './demo'
 import { currentRelease, lineFor } from './maintenance'
 import { edition, previewUpdate, updateBlock } from './release-preview'
+import { lineActivity } from './line-lock'
 
 const props = defineProps<{ product: Product; highlight?: Version }>()
 defineEmits<{ patch: [line: Line] }>()
@@ -15,7 +16,7 @@ const history = computed(() => props.product.releases.map(release => {
   const line = lineFor(props.product, release.version)
   const head = currentRelease(props.product, line)?.version
   return {
-    ...release, line, head,
+    ...release, line, head, busy: lineActivity(props.product, line),
     using: props.product.projects.filter(site => site.installations[0] === release.version).map(site => site.name),
     canUpdate: (head === release.version || release.version.endsWith('.0')) &&
       props.product.projects.some(site => !updateBlock(site, release.version)),
@@ -50,7 +51,7 @@ function update() {
       <details>
         <summary>
           <Package /><bdi>{{ entry.version }}</bdi>
-          <small v-if="entry.version === entry.head">本线最新</small>
+          <small v-if="entry.version === entry.head" :class="{ busy: entry.busy }">{{ entry.busy || '本线最新' }}</small>
           <span>{{ entry.using.length ? entry.using.length + ' 个项目使用中' : '暂无项目使用' }}</span>
           <ChevronRight />
         </summary>
@@ -66,7 +67,7 @@ function update() {
       </details>
       <div v-if="entry.version === entry.head || entry.canUpdate" class="version-actions">
         <button v-if="entry.version === entry.head" class="soft-btn" :aria-label="'给 ' + entry.version + ' 打补丁'"
-          :disabled="!!entry.line.publishing" @click="$emit('patch', entry.line)">打补丁</button>
+          :disabled="!!entry.busy" @click="$emit('patch', entry.line)">打补丁</button>
         <button v-if="entry.canUpdate" :class="highlight === entry.version ? 'primary' : 'text-link'"
           :disabled="!!entry.line.publishing || !!product.updating" :aria-label="'更新项目到 ' + entry.version"
           @click="openProjects(entry.version)">更新项目</button>

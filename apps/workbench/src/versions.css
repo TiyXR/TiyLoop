@@ -55,6 +55,7 @@
 .patch-note { font-size: 13px; color: var(--muted); margin-top: 10px; }
 .update-status { color: var(--good); margin: 10px 0; font-size: 13px; }
 .versions small { color: var(--highlight); background: var(--pale); font-size: 12px; padding: 2px 7px; border-radius: 6px; }
+.versions small.busy { color: var(--warning); background: var(--warm); }
 .version-notes {
   background: var(--hover);
   color: var(--body);
@@ -83,4 +84,8 @@
   .versions summary { padding-inline: 2px; gap: 7px; }
   .versions small { padding: 2px 5px; }
   .versions summary span { font-size: 12px; }
+}
+@media (max-width: 400px) {
+  .versions summary:has(.busy) { flex-wrap: wrap; }
+  .versions small.busy { order: 1; flex-basis: 100%; background: none; padding: 0; }
 }
