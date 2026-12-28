@@ -23,10 +23,18 @@ var (
 type ReleaseClient struct{ client *Client }
 
 func NewReleaseClient(origin string, transport *http.Transport) (*ReleaseClient, error) {
+	client, err := newTaskMTLSClient(origin, transport)
+	if err != nil {
+		return nil, err
+	}
+	return &ReleaseClient{client}, nil
+}
+
+func newTaskMTLSClient(origin string, transport *http.Transport) (*Client, error) {
 	if transport == nil || transport.TLSClientConfig == nil || transport.TLSClientConfig.InsecureSkipVerify ||
 		transport.DialTLS != nil || transport.DialTLSContext != nil ||
 		(len(transport.TLSClientConfig.Certificates) == 0 && transport.TLSClientConfig.GetClientCertificate == nil) {
-		return nil, errors.New("Release requires a verified Task mutual TLS transport")
+		return nil, errors.New("internal service requires a verified Task mutual TLS transport")
 	}
 	direct := transport.Clone()
 	direct.Proxy = nil
@@ -34,9 +42,9 @@ func NewReleaseClient(origin string, transport *http.Transport) (*ReleaseClient,
 	direct.TLSNextProto = nil
 	client, err := NewClient(origin, &http.Client{Transport: direct})
 	if err != nil || client.base.Scheme != "https" || client.base.ForceQuery || client.base.RawPath != "" {
-		return nil, errors.New("Release requires an internal HTTPS origin")
+		return nil, errors.New("internal service requires an HTTPS origin")
 	}
-	return &ReleaseClient{client}, nil
+	return client, nil
 }
 
 type ReleaseOperation struct {
