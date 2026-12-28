@@ -66,7 +66,7 @@ export function summary(project: Project) {
 }
 
 export function blocked(d: Device, version: Version) {
-  if (d.fault) return '请先在部署记录恢复'
+  if (d.fault) return '请先在部署与更新恢复'
   if (d.changing) return '正在核对'
   if (d.installed === version) return '已是此版本'
   if (compareNumbers(d.installed, version) > 0) return '版本更高'

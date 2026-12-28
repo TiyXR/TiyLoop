@@ -34,7 +34,7 @@ watch(() => props.product.updating, (current, previous) => {
     const selected = props.product.projects.filter(p => previous.sites.includes(p.name))
     updated.value = selected.every(p => summary(p) === previous.version)
       ? previous.sites.join('、') + ' 已更新到 ' + previous.version
-      : selected.map(p => p.name + ' · ' + summary(p)).join('，') + '，请查看部署记录'
+      : selected.map(p => p.name + ' · ' + summary(p)).join('，') + '，请查看部署与更新'
   }
 })
 

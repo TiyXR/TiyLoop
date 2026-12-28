@@ -240,7 +240,7 @@ export async function investigate(task: Task) {
   }
   if (device.changing || device.fault) {
     task.state = 'failed'
-    task.result = '请在部署记录核对' + device.name + '后重新处理。'
+    task.result = '请在部署与更新核对' + device.name + '后重新处理。'
     return
   }
   const version = device.installed

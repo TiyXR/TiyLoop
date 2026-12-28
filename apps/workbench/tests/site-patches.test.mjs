@@ -28,7 +28,7 @@ test('原问题发布一次，只包含此次修复。更新原项目后等原�
   await tick(1600)
   await row(crash).getByText(/现场 2.6.1.1 → 2.6.1.2/).waitFor()
   assert.equal(await page.getByRole('dialog').count(), 0)
-  await button('部署记录').click()
+  await button('部署与更新').click()
   await page.locator('summary').filter({ hasText: '2.6.1.1' }).getByText('当前使用').waitFor()
   await button('版本管理').click()
   const release = page.locator('.versions details').filter({ has: page.locator('summary bdi', { hasText: '2.6.1.2' }) })
@@ -87,7 +87,7 @@ test('版本页已装补丁，回到原问题只复测，不重复安装', async
   await action(batch, '原机复测').click()
   await tick(1500)
   await row(batch).getByText('已解决').waitFor()
-  await button('部署记录').click()
+  await button('部署与更新').click()
   assert.equal(await page.locator('summary').filter({ hasText: '2.6.1.1' }).filter({ hasText: '当前使用' }).count(), 1)
 })
 

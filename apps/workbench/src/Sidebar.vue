@@ -20,7 +20,7 @@ const emit = defineEmits<{
 const projectMenu = [
   { key: 'tasks', icon: CircleDot, text: '现场问题' },
   { key: 'machines', icon: Monitor, text: '现场机器' },
-  { key: 'deployments', icon: History, text: '部署记录' },
+  { key: 'deployments', icon: History, text: '部署与更新' },
 ] as const
 const productMenu = [
   { key: 'features', icon: ListChecks, text: '需求开发' },

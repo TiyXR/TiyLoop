@@ -95,7 +95,7 @@ watch([dark, width], () => {
 const title = computed(() => ({
   tasks: project.value ? '现场问题' : '全部任务', features: '需求开发',
   projects: '交付项目', products: '全部产品', machines: '现场机器',
-  releases: '版本管理', deployments: '部署记录', inbox: '待我处理', resources: '我的资源',
+  releases: '版本管理', deployments: '部署与更新', inbox: '待我处理', resources: '我的资源',
 })[page.value])
 const inboxCount = computed(() => tasks.value.filter(needsAction).length)
 const visible = computed(() => tasks.value.filter(t => {

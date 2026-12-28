@@ -26,7 +26,7 @@ export function siteStep(task: Task): Step | undefined {
   const installed = device.installed
   if (device.fault || device.changing) {
     return { kind: 'wait', text: '待核对', hint: device.name + ' · ' + (device.changing ? '正在核对' :
-      (device.fault?.kind === 'offline' ? '离线' : '复测失败') + '，请在部署记录恢复'), version: installed }
+      (device.fault?.kind === 'offline' ? '离线' : '复测失败') + '，请在部署与更新恢复'), version: installed }
   }
   const line = lineFor(product, startVersion)
   const head = currentRelease(product, line)!.version
