@@ -162,7 +162,11 @@ func (l *LoopForge) developmentFactsForProject(ctx context.Context, caller Calle
 			readiness = loadReadiness()
 		}
 		for _, runner := range runners {
-			facts.machines = append(facts.machines, ownedMachine{machine: runner.machine(readiness), ownerID: runner.OwnerID})
+			projected := runner.machine(readiness)
+			if projected.State == "selectable" {
+				projected.capacity = readiness.currentCapacity()
+			}
+			facts.machines = append(facts.machines, ownedMachine{machine: projected, ownerID: runner.OwnerID})
 		}
 	}
 	return facts, nil

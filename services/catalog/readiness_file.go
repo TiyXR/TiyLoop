@@ -90,6 +90,21 @@ func (r *readinessRecord) matchesBinding(userID int64, runnerID string, now time
 		!r.Facts.MeasuredAt.IsZero() && !r.Facts.MeasuredAt.After(now) && r.Facts.ExpiresAt.After(now)
 }
 
+type currentMachineCapacity struct {
+	TemplateID      string `json:"templateId"`
+	BindingRevision string `json:"bindingRevision"`
+	BudgetBytes     uint64 `json:"budgetBytes"`
+}
+
+func (r *readinessRecord) currentCapacity() *currentMachineCapacity {
+	if r == nil || !productSegment(r.Binding.TemplateID) || !catalogSegment(r.Binding.BindingRevision) || r.Binding.BudgetBytes == 0 {
+		return nil
+	}
+	return &currentMachineCapacity{
+		TemplateID: r.Binding.TemplateID, BindingRevision: r.Binding.BindingRevision, BudgetBytes: r.Binding.BudgetBytes,
+	}
+}
+
 func (r *readinessRecord) workspaceCheck() readinessCheck {
 	root, directory := r.Facts.RootMatch, r.Facts.DirectoryReady
 	switch {

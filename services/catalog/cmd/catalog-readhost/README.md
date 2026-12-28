@@ -37,6 +37,8 @@ Catalog 同次读取原生项目范围，核本人绑定、机主、共享、在
 - 启用预约时，批准配置加 `binding.templateId`。宿主收到已提交的确认后才采集同卷用量，包含保留目录，在事实文件提供 `facts.settledOperationId`、`facts.settlementConfirmationId` 及晚于确认的 `measuredAt`。`reservedBytes` 明确为零后，由 Catalog 的事务承担新活动预约；结束测量中的零对应经核实已消除的预约。事实不明时继续持有，状态不靠时间自动释放。
 - 同一操作恢复沿用原 ID。修改目录、账号或政策时更新绑定修订。对同一物理卷使用稳定的规范卷 ID。
 
+Task 内侧实时 `development-context` 对符合当前获准模板、绑定和预算的可选机器返回 `capacity` 对象，含 `templateId`、`bindingRevision` 和 `budgetBytes`。该对象来自生成机器状态的同一次就绪读取。Task 用它与原预约和计划逐项比对，缺项或漂移时阻断写派发。公开接口省略该对象。
+
 ## 登记写宿主
 
 为独立进程设置 `TIYLOOP_CATALOG_READHOST_MODE=enrollment`。默认监听 `127.0.0.1:8085`，可通过 `TIYLOOP_CATALOG_READHOST_LISTEN` 指定受信监听。沿用 `TIYLOOP_CATALOG_LOOPFORGE_ORIGIN` 指定已核原生源，`TIYLOOP_CATALOG_MYSQL_DSN` 使用已迁移 Catalog 专库的登记写角色。公开只读与 Task 内侧进程继续使用各自的只读连接。启动不执行迁移。

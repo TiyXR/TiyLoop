@@ -51,8 +51,9 @@ type reference struct {
 
 type machine struct {
 	reference
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
+	State    string `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+	capacity *currentMachineCapacity
 }
 
 type developmentContext struct {

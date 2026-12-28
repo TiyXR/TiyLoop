@@ -151,22 +151,26 @@ func (c *StoredCatalog) readableProject(ctx context.Context, caller Caller, prod
 }
 
 func (c *StoredCatalog) developmentContext(ctx context.Context, caller Caller, productID string) (any, error) {
+	return c.liveDevelopmentContext(ctx, caller, productID)
+}
+
+func (c *StoredCatalog) liveDevelopmentContext(ctx context.Context, caller Caller, productID string) (developmentContext, error) {
 	row, project, err := c.readableProject(ctx, caller, productID)
 	if err != nil {
-		return nil, err
+		return developmentContext{}, err
 	}
 	scope := ProductScope{ProjectID: project.ID, RepositoryID: referenceID(row.RepositoryID)}
 	if project.hasWritableMember(caller.UserID) && scope.RepositoryID != "" {
 		scope.LocalRunnerIDs, scope.DefaultMachineID, err = c.store.bindings(ctx, caller.UserID)
 		if err != nil {
-			return nil, err
+			return developmentContext{}, err
 		}
 	}
 	facts, err := c.upstream.developmentFactsForProject(ctx, caller, scope, project, func() *readinessRecord {
 		return loadReadinessFile(c.readinessFile).forProduct(caller.UserID, productID, project.ID)
 	})
 	if err != nil {
-		return nil, err
+		return developmentContext{}, err
 	}
 	return projectDevelopmentContext("live", productID, caller.UserID, scope, facts), nil
 }
