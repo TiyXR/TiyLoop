@@ -20,11 +20,14 @@ const (
 	privateMarker      = "fixture-native-private"
 )
 
-func browserRequest(t *testing.T, handler http.Handler, cookie string, status int) *httptest.ResponseRecorder {
+func browserRequest(t *testing.T, handler http.Handler, cookie string, status int, moreCookies ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, contextPath+"?userId=22&projectId=other&source=demo", nil)
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
+	}
+	for _, extra := range moreCookies {
+		req.Header.Add("Cookie", extra)
 	}
 	req.Header.Set("Authorization", "Bearer fixture-ignored")
 	req.Header.Set("Staffname", "fixture-ignored")
@@ -78,12 +81,29 @@ func TestBrowserDevelopmentContextRejectsAmbiguousCredentialsBeforeReading(t *te
 		return ProductScope{}, ErrProductNotFound
 	}
 	handler := NewBrowserHandler(lookup, upstream)
-	for _, cookie := range []string{"", "irrelevant=one", "agentflow_user=", "agentflow_user=\x01",
-		"agentflow_user=" + firstSession + "; agentflow_user=" + secondSession} {
-		resp := browserRequest(t, handler, cookie, http.StatusUnauthorized)
-		if resp.Body.String() != `{"code":"authentication_required"}` {
-			t.Fatalf("unexpected authentication response: %s", resp.Body)
-		}
+	valid := "agentflow_user=" + firstSession
+	broken := `agentflow_user="broken`
+	for _, tc := range []struct {
+		name  string
+		first string
+		extra []string
+	}{
+		{name: "missing"},
+		{name: "unrelated", first: "irrelevant=one"},
+		{name: "empty", first: "agentflow_user="},
+		{name: "malformed", first: broken},
+		{name: "invalid control character", first: "agentflow_user=\x01"},
+		{name: "duplicate on one line", first: valid + "; agentflow_user=" + secondSession},
+		{name: "malformed duplicate on one line", first: valid + "; " + broken},
+		{name: "duplicate across lines", first: valid, extra: []string{"agentflow_user=" + secondSession}},
+		{name: "malformed duplicate across lines", first: valid, extra: []string{broken}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := browserRequest(t, handler, tc.first, http.StatusUnauthorized, tc.extra...)
+			if resp.Body.String() != `{"code":"authentication_required"}` {
+				t.Fatalf("unexpected authentication response: %s", resp.Body)
+			}
+		})
 	}
 	if resp := browserRequest(t, NewBrowserHandler(nil, upstream), "agentflow_user="+firstSession, http.StatusServiceUnavailable); resp.Body.String() != `{"code":"catalog_unavailable"}` {
 		t.Fatalf("unexpected response for an unwired binding lookup: %s", resp.Body)
@@ -133,7 +153,7 @@ func TestBrowserDevelopmentContextUsesSameUserAndBindings(t *testing.T) {
 		{firstSession, "offline", []string{"not-shared", "offline", "unverified"}, []string{"project_not_granted", "offline", "unverified"}},
 		{secondSession, "", []string{"other"}, []string{"unverified"}},
 	} {
-		resp := browserRequest(t, handler, "agentflow_user="+tc.session+"; irrelevant=fixture", http.StatusOK)
+		resp := browserRequest(t, handler, "agentflow_user="+tc.session, http.StatusOK, "irrelevant=fixture")
 		var result developmentContext
 		if err := json.Unmarshal(resp.Body.Bytes(), &result); err != nil {
 			t.Fatal(err)

@@ -25,6 +25,13 @@ type nativeBrowserSession struct {
 }
 
 func (l *LoopForge) resolveBrowserCaller(req *http.Request) (Caller, error) {
+	// CookiesNamed skips malformed entries. Validate every header value first
+	// so a malformed duplicate cannot disappear from the uniqueness check.
+	for _, value := range req.Header.Values("Cookie") {
+		if _, err := http.ParseCookie(value); err != nil {
+			return Caller{}, ErrAuthenticationRequired
+		}
+	}
 	cookies := req.CookiesNamed(authCookieName)
 	if len(cookies) != 1 || cookies[0].Value == "" || cookies[0].Valid() != nil {
 		return Caller{}, ErrAuthenticationRequired
