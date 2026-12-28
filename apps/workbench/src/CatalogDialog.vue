@@ -7,7 +7,7 @@ import { addProduct, addProject, effectiveTimeout, parallel, repositories, timeo
 const props = defineProps<{ panel: Panel; product: Product | null; project: Project | null }>()
 const emit = defineEmits<{ close: []; select: [product: Product, project?: Project] }>()
 const { panel, product, project } = props
-const scope = project ?? product
+const scope = panel === 'repository' ? product : project ?? product
 const title = {
   product: '新建产品', project: '新建项目', repository: '代码仓库',
   settings: project ? '项目设置' : product ? '产品设置' : '全局设置',

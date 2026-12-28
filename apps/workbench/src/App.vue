@@ -238,7 +238,7 @@ function action(task: Task) {
   } else if (task.state === 'needsMachine') {
     machine.value = ''
     chooseFor.value = task
-  } else if (task.state === 'failed') {
+  } else if (task.state === 'failed' || task.missing) {
     resume(task)
     afterResume(task)
   }
@@ -337,7 +337,7 @@ function afterResume(task: Task) {
               <button aria-label="关闭搜索" class="icon-btn" @click="visit('tasks')"><X /></button>
             </div>
             <p v-if="notice && !needsAction(notice)" class="notice" role="status">
-              {{ notice.state === 'done' ? '已解决' : notice.progress.at(-1) }}「{{ subject(notice) }}」
+              {{ notice.state === 'done' ? (notice.project ? '已解决' : '待发布') : notice.progress.at(-1) }}「{{ subject(notice) }}」
               <button class="text-link" @click="detail = notice">查看详情</button>
             </p>
             <Tasks ref="list" :tasks="visible" :inbox="page === 'inbox'" :platform="!product" :project="!!project"

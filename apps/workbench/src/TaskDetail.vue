@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { ElDialog } from 'element-plus'
 import { Check, Paperclip, X } from '@lucide/vue'
-import { label, needsAction, needsRunner, ready, type Task } from './demo'
+import { taskRef } from './task-ref'
+import { blocked, retryHint, label, needsAction, needsRunner, ready, type Task } from './demo'
 import { siteStep } from './site-preview'
 
 const props = defineProps<{ task: Task | null }>()
@@ -24,13 +25,17 @@ defineEmits<{ close: []; action: [task: Task] }>()
       <div :class="['result', task.state]" aria-live="polite">
         <strong>{{ label(task) }}</strong>
         <p v-if="needsRunner(task)">原执行资源已变化，请在任务列表中重新选择本地执行机。</p>
+        <p v-else-if="step">{{ step.hint }}<template v-if="step.kind === 'update'">，仅更新{{ task.project?.name }}的报障机</template>。</p>
         <p v-else-if="task.state === 'needsMachine'">请选择出现问题的现场机器，方便按原步骤复现。</p>
-        <p v-else-if="step">{{ step.hint }}<template v-if="step.kind === 'update'">，仅更新{{ task.project?.name }}</template>。</p>
+        <p v-else-if="blocked(task)">{{ blocked(task) }}</p>
+        <p v-else-if="task.missing">{{ task.missing }}，请在任务行补充信息。</p>
+        <p v-else-if="retryHint(task) && retryHint(task) !== task.result">{{ retryHint(task) }}</p>
         <p v-if="task.result">{{ task.result }}</p>
-        <button v-if="!needsRunner(task) && step" class="primary" :disabled="step.kind === 'wait'" @click="$emit('action', task)">{{ step.text }}</button>
+        <button v-if="task.cancel" class="soft-btn" @click="task.cancel()">取消任务</button>
+        <button v-else-if="!needsRunner(task) && step" class="primary" :disabled="step.kind === 'wait'" @click="$emit('action', task)">{{ step.text }}</button>
         <button v-else-if="ready(task)" class="primary" @click="$emit('action', task)">去发布</button>
-        <button v-else-if="!needsRunner(task) && needsAction(task)" class="primary" @click="$emit('action', task)">
-          {{ task.state === 'failed' ? '重新处理' : '选择现场机器' }}
+        <button v-else-if="!task.missing && !blocked(task) && !needsRunner(task) && needsAction(task)" class="primary" @click="$emit('action', task)">
+          {{ task.stopped ? '继续处理' : task.state === 'failed' ? '重新处理' : '选择现场机器' }}
         </button>
       </div>
       <section v-if="task.conditions.length">
@@ -43,7 +48,7 @@ defineEmits<{ close: []; action: [task: Task] }>()
       </section>
       <div class="task-machines">
         <section aria-label="本地执行机">
-          <h3>本地执行机</h3>
+          <h3>本地执行机<template v-if="task.attempts && task.attempts.at(-1)?.execution !== task.execution"> · 下次使用</template></h3>
           <p>{{ task.execution.name }} · {{ task.execution.developer }}</p>
           <p>{{ task.execution.account }}</p>
           <p>{{ task.execution.folder }} · 本盘上限 {{ task.execution.limit }} GB</p>
@@ -53,6 +58,19 @@ defineEmits<{ close: []; action: [task: Task] }>()
           <p>现场执行器只接收指令并回传结果</p>
         </section>
       </div>
+      <section v-if="task.line || task.attempts">
+        <h3>执行记录 · 离线示例</h3>
+        <p>{{ taskRef(task.id).branch }}</p>
+        <p v-if="task.line && task.state === 'done'">
+          独立评审与测试 · {{ taskRef(task.id).commit }} · 正常路径和边界检查通过
+        </p>
+        <details v-for="(attempt, index) in task.attempts" :key="index">
+          <summary>尝试 {{ index + 1 }} · {{ attempt.execution.name }} · {{ attempt.outcome || label(task) }}</summary>
+          <p v-if="attempt.checked">独立评审和测试核对同一提交：{{ attempt.checked }} · 检查通过</p>
+          <p>工作区 {{ attempt.workspace }}</p>
+          <p><template v-if="attempt.execution !== task.execution">账号 {{ attempt.execution.account }} · </template>起点 {{ attempt.basis }} · 保存提交 {{ attempt.saved }}</p>
+        </details>
+      </section>
       <section>
         <h3>处理经过</h3>
         <ul class="timeline">
@@ -66,3 +84,8 @@ defineEmits<{ close: []; action: [task: Task] }>()
     </article>
   </ElDialog>
 </template>
+
+<style scoped>
+summary { cursor: pointer; padding-block: 6px; }
+details p { font-size: 13px; }
+</style>
