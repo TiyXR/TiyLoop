@@ -57,7 +57,7 @@ JSON 字段和错误码保持一致。工作台把 `source=demo` 显示为演示
 
 在独立 Catalog MySQL 8.4 库注入 `NewStore(db)`，由迁移角色显式调用 `Migrate(ctx)`。迁移逐条创建三张 InnoDB 表，服务启动不跑迁移。运行角色使用既有表，仅需相关读写权限。若迁移中断，先核已有表结构再重试。导入是受信宿主操作，公开入口不提供写路由。
 
-- `NewStoredCatalog(store, upstream).BrowserHandler()` 挂同源业务入口，提供可见产品列表和原有研发上下文。产品列表调用默认原生可见项目数组。响应缺失、包含限制摘要、有续页信号或读取失败时拒绝返回部分结果。
+- `NewStoredCatalog(store, upstream).BrowserHandler()` 挂同源业务入口，提供可见产品列表和原有研发上下文。产品列表调用默认原生可见项目数组。成功响应包含 `products` 和同一请求已核用户的 `actorId`，包括空产品列表。`actorId` 是正十进制字符串，供工作台划分本地回查状态。响应缺失、包含限制摘要、有续页信号或读取失败时拒绝返回部分结果。
 - `DevelopmentHandler(resolve)` 和 `ReadScopeHandler(resolve)` 分别挂到 Task 的受信调用路径。沿用已有委托与响应，后者只查产品关联和当前研发项目读权。
 - `ImportProduct` 仅用于导入宿主已核准的既有产品关联。宿主校验函数接收已核用户 ID 和完整记录，Catalog 再查原生项目与仓库归属。同一内容可重试，冲突不覆盖。此入口不规定未来产品创建政策。
 - `SavePersonalBinding` 要求宿主校验该用户和 Runner 的已核本地研发登记，再用同一会话查原生机主。未验证的用途不能由标签替代。默认与绑定一并保存，已有偏好需要明确选择才替换。
