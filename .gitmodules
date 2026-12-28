@@ -1,0 +1,4 @@
+[submodule "loopforge"]
+	path = integrations/loopforge
+	url = https://github.com/TiyXR/LoopForge.git
+	branch = codex/tiyloop

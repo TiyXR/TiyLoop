@@ -1,0 +1,11 @@
+# Local environments, deployment inputs, credentials and build outputs
+/.local/
+/artifacts/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+__pycache__/
+*.py[cod]
+node_modules/
