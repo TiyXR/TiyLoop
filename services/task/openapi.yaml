@@ -8,6 +8,7 @@ paths:
       operationId: submitRequirement
       parameters:
         - {name: productId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/ExpectedActor'
         - name: Idempotency-Key
           in: header
           required: true
@@ -47,6 +48,7 @@ paths:
       operationId: getTask
       parameters:
         - {name: taskId, in: path, required: true, schema: {type: string}}
+        - $ref: '#/components/parameters/ExpectedActor'
       responses:
         '200':
           description: Original task and latest observable status. GET never initiates a native write.
@@ -58,6 +60,13 @@ paths:
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
 components:
+  parameters:
+    ExpectedActor:
+      name: X-TiyLoop-Expected-Actor
+      in: header
+      required: false
+      description: Optional browser host condition using the actorId from the Catalog session. A supplied value must match the verified session actor. A mismatch returns 409 actor_changed before any task access.
+      schema: {type: string, pattern: '^[1-9][0-9]*$'}
   responses:
     Error:
       description: Task error projected into a business code.
@@ -68,7 +77,7 @@ components:
             required: [code]
             properties:
               code:
-                enum: [invalid_submission, authentication_required, authentication_unavailable, cross_origin_forbidden, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
+                enum: [invalid_submission, authentication_required, authentication_unavailable, actor_changed, cross_origin_forbidden, development_forbidden, product_not_found, task_not_found, development_context_blocked, catalog_unavailable, submission_key_conflict, task_unavailable]
   schemas:
     Recovery:
       type: object
