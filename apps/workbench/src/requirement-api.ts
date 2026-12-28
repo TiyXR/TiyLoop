@@ -102,7 +102,12 @@ export function scopeFrom(host: HTMLElement): ProductScope | undefined {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message) }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message) }
+
+  get rejectedBeforeSubmission() {
+    return [400, 401, 403, 404].includes(this.status) ||
+      (this.status === 409 && this.code === 'development_context_blocked')
+  }
 }
 
 async function request(path: string, method: 'GET' | 'POST', init?: RequestInit) {
@@ -112,8 +117,9 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit)
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new ApiError(message(errors, data?.code) ??
-      (response.status === 401 ? errors.authentication_required : '请求暂不可用'), response.status)
+    const code = message(errors, data?.code) ? data.code as string : undefined
+    throw new ApiError(message(errors, code) ??
+      (response.status === 401 ? errors.authentication_required : '请求暂不可用'), response.status, code)
   }
   if (!data || (response.status !== 200 && (method !== 'POST' || response.status !== 201))) {
     throw new Error('暂无法核对响应')

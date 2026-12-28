@@ -187,3 +187,29 @@ test('回查遇到过期会话，清除页面上的上次结果并保持写入�
   assert.doesNotMatch(await page.locator('body').innerText(), /internal.invalid/)
   assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit], ['GET', task]])
 })
+
+
+test('Task 明确拒绝失效的研发上下文时保留草稿并允许改选', async t => {
+  let submissions = 0
+  const { page, button, input } = await open(t, {
+    reply: async (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: submissions ? {
+        ...settings, machines: settings.machines.filter(machine => machine.id !== 'local-runner'),
+      } : settings })
+      submissions++
+      if (submissions === 1) {
+        return route.fulfill({ status: 409, json: { code: 'development_context_blocked' } })
+      }
+      assert.equal(request.postDataJSON().executionBindingId, 'test-runner')
+      return route.fulfill({ status: 201, json: record })
+    },
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText('执行条件已变化，请重新核对本地执行机').waitFor()
+  assert.equal(await input.inputValue(), record.description)
+  await page.getByRole('combobox', { name: '本地执行机' }).selectOption({ label: '测试机' })
+  await button('提交验证').click()
+  await page.getByText('已受理', { exact: true }).waitFor()
+  assert.equal(submissions, 2)
+})

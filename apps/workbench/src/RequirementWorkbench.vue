@@ -122,7 +122,7 @@ async function submit(draft: Draft, accepted: () => void) {
     try {
       result = await submitRequirement(scope, key, input)
     } catch (error) {
-      if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) {
+      if (error instanceof ApiError && error.rejectedBeforeSubmission) {
         try { sessionStorage.removeItem(storageKey) } catch { /* A later refresh will keep the submission blocked. */ }
         notice.value = error.message
         await loadContext()
