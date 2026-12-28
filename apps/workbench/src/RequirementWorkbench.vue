@@ -13,6 +13,7 @@ const { scope } = defineProps<{ scope: ProductScope }>()
 const drafts = new Map<string, Draft>()
 const storageKey = 'tiyloop.requirement.' + JSON.stringify([scope.source, scope.productId, scope.maintenanceLine])
 const submissionPending = 'pending:'
+const recoveryHint = '请联系 TiyLoop 管理员核对原提交人和原单。'
 const context = ref<DevelopmentContext>()
 const loadingContext = ref(false)
 const contextError = ref('')
@@ -78,7 +79,7 @@ onMounted(async () => {
   try {
     const stored = sessionStorage.getItem(storageKey) ?? ''
     uncertain.value = stored === submissionPending
-    if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号'
+    if (uncertain.value) notice.value = '上次提交结果待核对，暂无任务编号。' + recoveryHint
     else taskId.value = stored
   } catch { /* Submission checks session storage before sending. */ }
   await loadContext()
@@ -128,7 +129,7 @@ async function submit(draft: Draft, accepted: () => void) {
         await loadContext()
       } else {
         uncertain.value = true
-        notice.value = '提交结果待核对，暂无任务编号'
+        notice.value = '提交结果待核对，暂无任务编号。' + recoveryHint
       }
       return
     }
@@ -183,6 +184,9 @@ async function submit(draft: Draft, accepted: () => void) {
               </li>
             </ul>
             <button v-else class="text-link" :disabled="checking" @click="refresh">刷新状态</button>
+            <p v-if="task?.submissionNotDispatched" class="notice verification-notice">
+              当前入口无法核实原提交人。{{ recoveryHint }}
+            </p>
           </section>
         </div>
       </main>

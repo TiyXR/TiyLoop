@@ -68,6 +68,7 @@ export interface Requirement {
   startVersion?: string
   lastCheckedAt?: string
   blocker?: string
+  submissionNotDispatched: boolean
   summary?: string
 }
 
@@ -105,8 +106,14 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) { super(message) }
 
   get rejectedBeforeSubmission() {
-    return [400, 401, 403, 404].includes(this.status) ||
-      (this.status === 409 && this.code === 'development_context_blocked')
+    switch (this.status) {
+      case 400: return this.code === 'invalid_submission'
+      case 401: return this.code === 'authentication_required'
+      case 403: return this.code === 'development_forbidden'
+      case 404: return this.code === 'product_not_found'
+      case 409: return this.code === 'development_context_blocked'
+      default: return false
+    }
   }
 }
 
@@ -115,7 +122,8 @@ async function request(path: string, method: 'GET' | 'POST', init?: RequestInit)
     method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
     signal: AbortSignal.timeout(40_000), ...init,
   })
-  const data = await response.json().catch(() => null)
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+  const data = contentType === 'application/json' ? await response.json().catch(() => null) : null
   if (!response.ok) {
     const code = message(errors, data?.code) ? data.code as string : undefined
     throw new ApiError(message(errors, code) ??
@@ -159,15 +167,19 @@ function readTask(data: Record<string, unknown>, scope: ProductScope, id?: strin
     throw new Error('暂无法核对原任务')
   }
   const summary = (result as { summary?: unknown } | undefined)?.summary
+  const version = typeof startVersion === 'string' &&
+    /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/.test(startVersion) &&
+    startVersion.startsWith(scope.maintenanceLine + '.') ? startVersion : undefined
+  const awaitingEvidence = status === 'passed' && (!version || typeof summary !== 'string' || !summary.trim())
   return {
-    id: data.id, description, status: status as Requirement['status'],
+    id: data.id, description, status: awaitingEvidence ? 'unknown' : status as Requirement['status'],
     acceptanceCriteria: Array.isArray(acceptanceCriteria) ? acceptanceCriteria.filter(c => typeof c === 'string') : [],
-    startVersion: typeof startVersion === 'string' &&
-      /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/.test(startVersion) ? startVersion : undefined,
+    startVersion: version,
     lastCheckedAt: typeof lastCheckedAt === 'string' && Number.isFinite(Date.parse(lastCheckedAt)) ?
       new Date(lastCheckedAt).toLocaleString() : undefined,
-    blocker: message(blockers, blocker),
-    summary: typeof summary === 'string' ? summary : undefined,
+    blocker: awaitingEvidence ? blockers.result_unverified : message(blockers, blocker),
+    submissionNotDispatched: status === 'blocked' && blocker === 'submission_not_dispatched',
+    summary: !awaitingEvidence && typeof summary === 'string' ? summary : undefined,
   }
 }
 

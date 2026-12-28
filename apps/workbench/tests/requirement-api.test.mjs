@@ -110,6 +110,8 @@ test('只提交一次并回查同一任务，状态和起始版本以 Task 返�
   result = { ...record, status: 'blocked', blocker: 'submission_not_dispatched', startVersion: '2.6.1.0' }
   await button('刷新状态').click()
   await page.getByText(/尚未派发/).waitFor()
+  await page.getByText(/无法核实原提交人/).waitFor()
+  assert.equal(await button('继续提交').count(), 0)
   result = { ...record, status: 'passed', startVersion: '2.6.1.0', result: { summary: '检查符合要求' } }
   await button('刷新状态').click()
   await page.getByText('验证通过', { exact: true }).waitFor()
@@ -161,10 +163,10 @@ test('响应丢失后保留待核对状态，重载不重发', async t => {
   })
   await input.fill(record.description)
   await button('提交验证').click()
-  await page.getByText('提交结果待核对，暂无任务编号', { exact: true }).waitFor()
+  await page.getByText(/^提交结果待核对，暂无任务编号/).waitFor()
   assert.equal(await input.inputValue(), record.description)
   await page.reload()
-  await page.getByText('上次提交结果待核对，暂无任务编号', { exact: true }).waitFor()
+  await page.getByText(/^上次提交结果待核对，暂无任务编号/).waitFor()
   assert(await button('提交验证').isDisabled())
   assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit]])
 })
@@ -212,4 +214,52 @@ test('Task 明确拒绝失效的研发上下文时保留草稿并允许改选', 
   await button('提交验证').click()
   await page.getByText('已受理', { exact: true }).waitFor()
   assert.equal(submissions, 2)
+})
+
+
+test('文本 404 不能解除待核对或发出第二单', async t => {
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => path === catalog
+      ? route.fulfill({ json: settings })
+      : route.fulfill({ status: 404, contentType: 'text/plain', body: 'route unavailable' }),
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText(/^提交结果待核对，暂无任务编号/).waitFor()
+  assert.equal(await input.inputValue(), record.description)
+  assert(await button('提交验证').isDisabled())
+  await input.press('Control+Enter')
+  await page.reload()
+  await page.getByText(/^上次提交结果待核对，暂无任务编号/).waitFor()
+  assert(await button('提交验证').isDisabled())
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit]])
+})
+
+test('通过回执缺摘要或有效基线时留在待核对，补齐后才显示通过', async t => {
+  let result = { ...record, status: 'passed' }
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === submit) return route.fulfill({ status: 201, json: record })
+      return route.fulfill({ json: result })
+    },
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText('已受理', { exact: true }).waitFor()
+  for (const fields of [
+    {}, { startVersion: '2.6.1.0' }, { startVersion: '2.6.1.0', result: { summary: '   ' } },
+    { startVersion: '2.6.2.0', result: { summary: '符合要求' } },
+  ]) {
+    result = { ...record, status: 'passed', ...fields }
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === task)
+    await button('刷新状态').click()
+    await response
+    await page.getByText(/结果待核对/).waitFor()
+    assert.equal(await page.getByText('验证通过', { exact: true }).count(), 0)
+  }
+  result = { ...record, status: 'passed', startVersion: '2.6.1.0', result: { summary: '符合要求' } }
+  await button('刷新状态').click()
+  await page.getByText('验证通过', { exact: true }).waitFor()
+  assert.equal(traffic.filter(([method]) => method === 'POST').length, 1)
 })
