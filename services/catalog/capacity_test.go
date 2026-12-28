@@ -34,26 +34,31 @@ func (s *capacityFixture) reserveCapacity(_ context.Context, row capacityReserva
 	if _, err := refresh(); err != nil {
 		return row, false, err
 	}
-	row.State, row.ReservedAt = "held", time.Now().UnixMicro()
+	row.State, row.ReservedAt = "held", time.Now().Add(-time.Second).UnixMicro()
 	s.rows[row.OperationID] = row
 	return row, true, nil
 }
 
-func (s *capacityFixture) finishCapacity(_ context.Context, row capacityReservation, outcome string, reconcile func() (capacityUsage, error)) (capacityReservation, error) {
-	if row.State == "finished" {
-		if row.Outcome != outcome {
-			return row, errCapacityConflict
-		}
-		return row, nil
-	}
-	usage, err := reconcile()
-	if err != nil {
+func (s *capacityFixture) finishCapacity(_ context.Context, row capacityReservation, input capacityFinishRequest, reconcile func(capacityReservation) (capacityUsage, error)) (capacityReservation, error) {
+	if err := row.checkFinish(input); err != nil {
 		return row, err
 	}
-	if usage.measuredAt <= row.ReservedAt {
-		return row, errCapacityFinish
+	if row.State == "finished" || row.State == "finishing" && input.Phase == "confirm" {
+		return row, nil
 	}
-	row.State, row.Outcome = "finished", outcome
+	if input.Phase == "confirm" {
+		row.State, row.Outcome = "finishing", input.Outcome
+		row.FinishConfirmationID, row.FinishConfirmedAt = "confirmation-a", row.ReservedAt+2
+	} else {
+		usage, err := reconcile(row)
+		if err != nil {
+			return row, err
+		}
+		if usage.measuredAt <= row.FinishConfirmedAt {
+			return row, errCapacityFinish
+		}
+		row.State = "finished"
+	}
 	s.rows[row.OperationID] = row
 	return row, nil
 }
@@ -96,7 +101,8 @@ func TestTaskCapacityRoutesVerifyOwnerBindingAndSettlement(t *testing.T) {
 
 	const route = "/internal/catalog/v1/products/demo/capacity-reservations/operation-a"
 	const reserve = `{"runnerId":"unverified","templateId":"approved-template"}`
-	const stop = `{"outcome":"stopped"}`
+	const confirm = `{"phase":"confirm","outcome":"stopped"}`
+	const stop = `{"phase":"settle","outcome":"stopped","confirmationId":"confirmation-a"}`
 	request := func(h http.Handler, method, path, session, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -162,18 +168,46 @@ func TestTaskCapacityRoutesVerifyOwnerBindingAndSettlement(t *testing.T) {
 	expect(http.MethodPut, route, firstSession, reserve, 200, held)
 	expect(http.MethodPut, route, firstSession, strings.Replace(reserve, "approved-template", "other-template", 1), 409, `{"code":"capacity_operation_conflict"}`)
 	expect(http.MethodGet, route, secondSession, "", 404, `{"code":"capacity_reservation_not_found"}`)
-	expect(http.MethodPost, route+"/finish", firstSession, `{"outcome":"unknown"}`, 400, `{"code":"invalid_capacity_request"}`)
+	expect(http.MethodPost, route+"/finish", firstSession, `{"outcome":"stopped"}`, 400, `{"code":"invalid_capacity_request"}`)
 	expect(http.MethodPost, route+"/finish", firstSession, stop, 409, `{"code":"capacity_finish_unverified"}`)
 	if runnerReads.Load() != nativeReads {
 		t.Fatal("recovery or finish depended on current machine visibility")
 	}
 
-	record.Facts.SettledOperationID = "operation-a"
-	record.Facts.MeasuredAt = time.UnixMicro(store.rows["operation-a"].ReservedAt + 1)
+	confirmed := request(handler, http.MethodPost, route+"/finish", firstSession, confirm, 202)
+	if !strings.Contains(confirmed, `"state":"finishing","finishConfirmation":{"id":"confirmation-a","outcome":"stopped","confirmedAt":`) {
+		t.Fatalf("confirmation did not block further dispatch: %s", confirmed)
+	}
+	expect(http.MethodGet, route, firstSession, "", 200, confirmed)
+	expect(http.MethodPut, route, firstSession, reserve, 200, confirmed)
+	expect(http.MethodPost, route+"/finish", firstSession, confirm, 202, confirmed)
+	expect(http.MethodPost, route+"/finish", firstSession, strings.Replace(confirm, "stopped", "not_started", 1), 409, `{"code":"capacity_operation_conflict"}`)
+	expect(http.MethodPost, route+"/finish", firstSession, stop, 409, `{"code":"capacity_finish_unverified"}`)
+	expect(http.MethodPost, route+"/finish", firstSession, strings.Replace(stop, "confirmation-a", "old-confirmation", 1), 409, `{"code":"capacity_operation_conflict"}`)
+
+	original := store.rows["operation-a"]
+	record.Facts.SettledOperationID = original.OperationID
+	record.Facts.SettlementConfirmationID = original.FinishConfirmationID
+	for _, before := range []int64{original.ReservedAt - 1, original.ReservedAt + 1, original.FinishConfirmedAt} {
+		record.Facts.MeasuredAt = time.UnixMicro(before)
+		save(record)
+		expect(http.MethodPost, route+"/finish", firstSession, stop, 409, `{"code":"capacity_finish_unverified"}`)
+		expect(http.MethodGet, route, firstSession, "", 200, confirmed)
+	}
+	record.Facts.MeasuredAt = time.UnixMicro(original.FinishConfirmedAt + 1)
+	for _, marker := range []string{"", "old-confirmation"} {
+		record.Facts.SettlementConfirmationID = marker
+		save(record)
+		expect(http.MethodPost, route+"/finish", firstSession, stop, 409, `{"code":"capacity_finish_unverified"}`)
+	}
+	record.Facts.SettlementConfirmationID = original.FinishConfirmationID
+	*record.Facts.UsedBytes += 50
 	save(record)
-	expect(http.MethodPost, route+"/finish", firstSession, stop, 200,
-		`{"operationId":"operation-a","productId":"demo","runnerId":"unverified","bindingRevision":"fixture-revision","budgetBytes":100,"state":"finished","outcome":"stopped"}`)
+	finished := request(handler, http.MethodPost, route+"/finish", firstSession, stop, 200)
+	if !strings.Contains(finished, `"state":"finished","outcome":"stopped","finishConfirmation":{"id":"confirmation-a"`) {
+		t.Fatalf("settlement did not finish original operation: %s", finished)
+	}
 	remove()
-	expect(http.MethodPost, route+"/finish", firstSession, stop, 200,
-		`{"operationId":"operation-a","productId":"demo","runnerId":"unverified","bindingRevision":"fixture-revision","budgetBytes":100,"state":"finished","outcome":"stopped"}`)
+	expect(http.MethodPost, route+"/finish", firstSession, stop, 200, finished)
+	expect(http.MethodGet, route, firstSession, "", 200, finished)
 }

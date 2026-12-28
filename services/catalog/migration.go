@@ -52,11 +52,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 			budget_bytes BIGINT UNSIGNED NOT NULL,
 			state VARBINARY(16) NOT NULL,
 			outcome VARBINARY(16) NOT NULL,
-			reserved_at BIGINT NOT NULL
+			reserved_at BIGINT NOT NULL,
+			finish_confirmation_id VARBINARY(128) NOT NULL DEFAULT '',
+			finish_confirmed_at BIGINT NOT NULL DEFAULT 0
 		) ENGINE=InnoDB`,
 	} {
 		if err := db.Exec(statement).Error; err != nil {
 			return err
+		}
+	}
+	migrator := db.Migrator()
+	for _, field := range []string{"FinishConfirmationID", "FinishConfirmedAt"} {
+		if !migrator.HasColumn(&capacityReservation{}, field) {
+			if err := migrator.AddColumn(&capacityReservation{}, field); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

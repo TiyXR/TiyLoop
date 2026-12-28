@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"time"
 
@@ -19,20 +20,22 @@ var (
 )
 
 type capacityReservation struct {
-	OperationID     string `gorm:"primaryKey" json:"operationId"`
-	ProductID       string `json:"productId"`
-	ProjectID       string `json:"-"`
-	UserID          int64  `json:"-"`
-	RunnerID        string `json:"runnerId"`
-	VolumeID        string `json:"-"`
-	TemplateID      string `json:"-"`
-	BindingRevision string `json:"bindingRevision"`
-	Directory       string `json:"-"`
-	AccountRef      string `json:"-"`
-	BudgetBytes     uint64 `json:"budgetBytes"`
-	State           string `json:"state"`
-	Outcome         string `json:"outcome,omitempty"`
-	ReservedAt      int64  `json:"-"` // Unix microseconds.
+	OperationID          string `gorm:"primaryKey" json:"operationId"`
+	ProductID            string `json:"productId"`
+	ProjectID            string `json:"-"`
+	UserID               int64  `json:"-"`
+	RunnerID             string `json:"runnerId"`
+	VolumeID             string `json:"-"`
+	TemplateID           string `json:"-"`
+	BindingRevision      string `json:"bindingRevision"`
+	Directory            string `json:"-"`
+	AccountRef           string `json:"-"`
+	BudgetBytes          uint64 `json:"budgetBytes"`
+	State                string `json:"state"`
+	Outcome              string `json:"-"`
+	ReservedAt           int64  `json:"-"` // Unix microseconds.
+	FinishConfirmationID string `gorm:"type:varbinary(128);not null;default:''" json:"-"`
+	FinishConfirmedAt    int64  `gorm:"type:bigint;not null;default:0" json:"-"` // Unix microseconds.
 }
 
 func (capacityReservation) TableName() string { return "catalog_capacity_reservations" }
@@ -168,7 +171,25 @@ func (s *Store) reserveCapacity(ctx context.Context, input capacityReservation, 
 	return result, created, err
 }
 
-func (s *Store) finishCapacity(ctx context.Context, original capacityReservation, outcome string, reconcile func() (capacityUsage, error)) (capacityReservation, error) {
+func (r capacityReservation) checkFinish(input capacityFinishRequest) error {
+	switch r.State {
+	case "held":
+		if input.Phase == "confirm" && r.FinishConfirmationID == "" && r.FinishConfirmedAt == 0 && r.Outcome == "" {
+			return nil
+		}
+	case "finishing", "finished":
+		if r.FinishConfirmationID == "" || r.FinishConfirmedAt <= r.ReservedAt {
+			return errCapacityFinish
+		}
+		if r.Outcome != input.Outcome || input.Phase == "settle" && r.FinishConfirmationID != input.ConfirmationID {
+			return errCapacityConflict
+		}
+		return nil
+	}
+	return errCapacityFinish
+}
+
+func (s *Store) finishCapacity(ctx context.Context, original capacityReservation, input capacityFinishRequest, reconcile func(capacityReservation) (capacityUsage, error)) (capacityReservation, error) {
 	var result capacityReservation
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		volume, err := lockCapacityVolume(tx, original)
@@ -179,26 +200,45 @@ func (s *Store) finishCapacity(ctx context.Context, original capacityReservation
 		if err != nil {
 			return err
 		}
+		if err := result.checkFinish(input); err != nil {
+			return err
+		}
 		if result.State == "finished" {
-			if result.Outcome != outcome {
-				return errCapacityConflict
-			}
 			return nil
 		}
-		if result.State != "held" || volume.ActiveOperationID != result.OperationID {
+		if volume.ActiveOperationID != result.OperationID {
 			return errCapacityFinish
+		}
+		if result.State == "finishing" && input.Phase == "confirm" {
+			return nil
 		}
 		if _, err := lockCapacityProduct(tx, result); err != nil {
 			return err
 		}
-		usage, err := reconcile()
+		if input.Phase == "confirm" {
+			confirmedAt := time.Now().UnixMicro()
+			if confirmedAt <= result.ReservedAt {
+				return errCapacityFinish
+			}
+			confirmationID := rand.Text()
+			if err := tx.Model(&result).Updates(map[string]any{
+				"state": "finishing", "outcome": input.Outcome,
+				"finish_confirmation_id": confirmationID, "finish_confirmed_at": confirmedAt,
+			}).Error; err != nil {
+				return err
+			}
+			result.State, result.Outcome = "finishing", input.Outcome
+			result.FinishConfirmationID, result.FinishConfirmedAt = confirmationID, confirmedAt
+			return nil
+		}
+		usage, err := reconcile(result)
 		if err != nil {
 			return err
 		}
-		if usage.measuredAt <= result.ReservedAt || !volume.accepts(usage) {
+		if usage.measuredAt <= result.FinishConfirmedAt || !volume.accepts(usage) {
 			return errCapacityFinish
 		}
-		if err := tx.Model(&result).Updates(map[string]any{"state": "finished", "outcome": outcome}).Error; err != nil {
+		if err := tx.Model(&result).Update("state", "finished").Error; err != nil {
 			return err
 		}
 		if err := tx.Model(&volume).Updates(map[string]any{
@@ -206,7 +246,7 @@ func (s *Store) finishCapacity(ctx context.Context, original capacityReservation
 		}).Error; err != nil {
 			return err
 		}
-		result.State, result.Outcome = "finished", outcome
+		result.State = "finished"
 		return nil
 	})
 	return result, err

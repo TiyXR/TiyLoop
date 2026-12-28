@@ -33,14 +33,15 @@ type readinessRecord struct {
 	} `json:"binding"`
 	Facts struct {
 		readinessScope
-		RootMatch          *bool     `json:"rootMatch"`
-		DirectoryReady     *bool     `json:"directoryReady"`
-		CallerFreeBytes    *uint64   `json:"callerFreeBytes"`
-		UsedBytes          *uint64   `json:"usedBytes"`
-		ReservedBytes      *uint64   `json:"reservedBytes"`
-		MeasuredAt         time.Time `json:"measuredAt"`
-		ExpiresAt          time.Time `json:"expiresAt"`
-		SettledOperationID string    `json:"settledOperationId,omitempty"`
+		RootMatch                *bool     `json:"rootMatch"`
+		DirectoryReady           *bool     `json:"directoryReady"`
+		CallerFreeBytes          *uint64   `json:"callerFreeBytes"`
+		UsedBytes                *uint64   `json:"usedBytes"`
+		ReservedBytes            *uint64   `json:"reservedBytes"`
+		MeasuredAt               time.Time `json:"measuredAt"`
+		ExpiresAt                time.Time `json:"expiresAt"`
+		SettledOperationID       string    `json:"settledOperationId,omitempty"`
+		SettlementConfirmationID string    `json:"settlementConfirmationId,omitempty"`
 	} `json:"facts"`
 }
 

@@ -135,11 +135,11 @@ func volumeStep(active string, measured, used int64) capacitySQLStep {
 func operationStep(row *capacityReservation) capacitySQLStep {
 	step := capacitySQLStep{
 		sql: "FROM `catalog_capacity_reservations`", args: []driver.Value{"operation-a", int64(1)},
-		columns: []string{"operation_id", "product_id", "project_id", "user_id", "runner_id", "volume_id", "template_id", "binding_revision", "directory", "account_ref", "budget_bytes", "state", "outcome", "reserved_at"},
+		columns: []string{"operation_id", "product_id", "project_id", "user_id", "runner_id", "volume_id", "template_id", "binding_revision", "directory", "account_ref", "budget_bytes", "state", "outcome", "reserved_at", "finish_confirmation_id", "finish_confirmed_at"},
 	}
 	if row != nil {
 		step.row = []driver.Value{row.OperationID, row.ProductID, row.ProjectID, row.UserID, row.RunnerID, row.VolumeID,
-			row.TemplateID, row.BindingRevision, row.Directory, row.AccountRef, int64(row.BudgetBytes), row.State, row.Outcome, row.ReservedAt}
+			row.TemplateID, row.BindingRevision, row.Directory, row.AccountRef, int64(row.BudgetBytes), row.State, row.Outcome, row.ReservedAt, row.FinishConfirmationID, row.FinishConfirmedAt}
 	}
 	return step
 }
@@ -201,34 +201,85 @@ func TestCapacityStoreSerializesReservationAndRejectsStaleVolumeFacts(t *testing
 	}
 }
 
+func TestCapacityStoreConfirmsOnlyCommittedActiveHold(t *testing.T) {
+	for _, tc := range []struct {
+		name, currentState, active, outcome string
+		want                                error
+		doWrite                             bool
+	}{
+		{"confirm without touching the volume", "held", "operation-a", "stopped", nil, true},
+		{"replay persisted confirmation", "finishing", "operation-a", "stopped", nil, false},
+		{"reject different conclusion", "finishing", "operation-a", "not_started", errCapacityConflict, false},
+		{"reject displaced hold", "held", "operation-b", "stopped", errCapacityFinish, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := capacityOperation()
+			original.State = tc.currentState
+			if tc.currentState == "finishing" {
+				original.FinishConfirmationID, original.FinishConfirmedAt, original.Outcome = "confirmation-a", 120, "stopped"
+			}
+			steps := []capacitySQLStep{{sql: "BEGIN"}, volumeStep(tc.active, 60, 40), operationStep(&original)}
+			if tc.doWrite {
+				steps = append(steps, capacityProductStep(), capacitySQLStep{
+					sql: "UPDATE `catalog_capacity_reservations`|finish_confirmation_id|finish_confirmed_at|outcome|state",
+				})
+			}
+			end := "COMMIT"
+			if tc.want != nil {
+				end = "ROLLBACK"
+			}
+			store := capacitySQLStore(t, append(steps, capacitySQLStep{sql: end}))
+			input := capacityFinishRequest{Phase: "confirm", Outcome: tc.outcome}
+			got, err := store.finishCapacity(t.Context(), original, input, func(capacityReservation) (capacityUsage, error) {
+				t.Fatal("confirmation tried to measure or settle capacity")
+				return capacityUsage{}, nil
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("confirmation = %+v, error = %v, want %v", got, err, tc.want)
+			}
+			if err == nil && (got.State != "finishing" || !productSegment(got.FinishConfirmationID) ||
+				got.FinishConfirmedAt <= original.ReservedAt || got.Outcome != tc.outcome) {
+				t.Fatalf("unexpected confirmation: %+v", got)
+			}
+			if err == nil && !tc.doWrite && (got.FinishConfirmationID != original.FinishConfirmationID || got.FinishConfirmedAt != original.FinishConfirmedAt) {
+				t.Fatalf("confirmation replay changed committed values: %+v", got)
+			}
+		})
+	}
+}
+
 func TestCapacityStoreFinishChecksOriginalHoldAndKeepsReconciledUsage(t *testing.T) {
 	for _, tc := range []struct {
-		name, active, state, outcome string
-		fresh                        bool
-		want                         error
+		name, active, state, outcome, id string
+		measuredAt                       int64
+		checksUsage                      bool
+		want                             error
 	}{
-		{"settle retained bytes", "operation-a", "held", "stopped", true, nil},
-		{"measurement not after the operation", "operation-a", "held", "stopped", false, errCapacityFinish},
-		{"late finished receipt never releases next hold", "operation-b", "finished", "stopped", true, nil},
-		{"late mismatched receipt", "operation-b", "finished", "not_started", true, errCapacityConflict},
-		{"old held record cannot end next hold", "operation-b", "held", "stopped", true, errCapacityFinish},
+		{"settle retained bytes", "operation-a", "finishing", "stopped", "confirmation-a", 150, true, nil},
+		{"measurement before reservation", "operation-a", "finishing", "stopped", "confirmation-a", 90, true, errCapacityFinish},
+		{"measurement before confirmation", "operation-a", "finishing", "stopped", "confirmation-a", 110, true, errCapacityFinish},
+		{"measurement equal to confirmation", "operation-a", "finishing", "stopped", "confirmation-a", 120, true, errCapacityFinish},
+		{"no committed confirmation", "operation-a", "held", "stopped", "confirmation-a", 150, false, errCapacityFinish},
+		{"late finished receipt never releases next hold", "operation-b", "finished", "stopped", "confirmation-a", 150, false, nil},
+		{"late mismatched conclusion", "operation-b", "finished", "not_started", "confirmation-a", 150, false, errCapacityConflict},
+		{"late mismatched confirmation", "operation-b", "finished", "stopped", "confirmation-b", 150, false, errCapacityConflict},
+		{"old confirmed record cannot end next hold", "operation-b", "finishing", "stopped", "confirmation-a", 150, false, errCapacityFinish},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := capacityOperation()
 			original.State = tc.state
-			if tc.state == "finished" {
-				original.Outcome = "stopped"
+			if tc.state != "held" {
+				original.FinishConfirmationID, original.FinishConfirmedAt, original.Outcome = "confirmation-a", 120, "stopped"
 			}
 			steps := []capacitySQLStep{{sql: "BEGIN"}, volumeStep(tc.active, 60, 40), operationStep(&original)}
-			checksUsage := tc.state == "held" && tc.active == original.OperationID
-			if checksUsage {
+			if tc.checksUsage {
 				steps = append(steps, capacityProductStep())
 			}
-			if tc.want == nil && checksUsage {
-				steps = append(steps, capacitySQLStep{sql: "UPDATE `catalog_capacity_reservations`|outcome|state",
-					args: []driver.Value{"stopped", "finished", "operation-a"}},
+			if tc.want == nil && tc.checksUsage {
+				steps = append(steps, capacitySQLStep{sql: "UPDATE `catalog_capacity_reservations`|state",
+					args: []driver.Value{"finished", "operation-a"}},
 					capacitySQLStep{sql: "UPDATE `catalog_capacity_volumes`|active_operation_id|measured_at|used_bytes",
-						args: []driver.Value{"", int64(150), int64(160), "runner", "volume"}},
+						args: []driver.Value{"", tc.measuredAt, int64(160), "runner", "volume"}},
 				)
 			}
 			end := "COMMIT"
@@ -237,17 +288,47 @@ func TestCapacityStoreFinishChecksOriginalHoldAndKeepsReconciledUsage(t *testing
 			}
 			store := capacitySQLStore(t, append(steps, capacitySQLStep{sql: end}))
 			reconciled := false
-			got, err := store.finishCapacity(t.Context(), original, tc.outcome, func() (capacityUsage, error) {
+			input := capacityFinishRequest{Phase: "settle", Outcome: tc.outcome, ConfirmationID: tc.id}
+			got, err := store.finishCapacity(t.Context(), original, input, func(current capacityReservation) (capacityUsage, error) {
 				reconciled = true
-				measuredAt := int64(100)
-				if tc.fresh {
-					measuredAt = 150
+				if current.FinishConfirmationID != original.FinishConfirmationID {
+					t.Fatal("settlement did not use the lock-protected confirmation")
 				}
-				return capacityUsage{measuredAt: measuredAt, usedBytes: 160}, nil
+				return capacityUsage{measuredAt: tc.measuredAt, usedBytes: 160}, nil
 			})
-			if !errors.Is(err, tc.want) || reconciled != checksUsage || err == nil && got.State != "finished" {
+			if !errors.Is(err, tc.want) || reconciled != tc.checksUsage || err == nil && got.State != "finished" {
 				t.Fatalf("finish = %+v, reconciled=%t, error=%v", got, reconciled, err)
 			}
 		})
+	}
+}
+
+func TestCapacityFinishMigrationAddsOnlyMissingColumns(t *testing.T) {
+	steps := []capacitySQLStep{
+		{sql: "CREATE TABLE IF NOT EXISTS catalog_products"},
+		{sql: "CREATE TABLE IF NOT EXISTS catalog_development_bindings"},
+		{sql: "CREATE TABLE IF NOT EXISTS catalog_personal_defaults"},
+		{sql: "CREATE TABLE IF NOT EXISTS catalog_capacity_volumes"},
+		{sql: "CREATE TABLE IF NOT EXISTS catalog_capacity_reservations|finish_confirmation_id|finish_confirmed_at"},
+	}
+	for _, item := range []struct {
+		column string
+		exists int64
+	}{
+		{"finish_confirmation_id", 1},
+		{"finish_confirmed_at", 0},
+	} {
+		steps = append(steps,
+			capacitySQLStep{sql: "SELECT DATABASE()", columns: []string{"name"}, row: []driver.Value{"catalog"}},
+			capacitySQLStep{sql: "from Information_schema.SCHEMATA", columns: []string{"SCHEMA_NAME"}, row: []driver.Value{"catalog"}},
+			capacitySQLStep{sql: "FROM INFORMATION_SCHEMA.columns", args: []driver.Value{"catalog", "catalog_capacity_reservations", item.column},
+				columns: []string{"count"}, row: []driver.Value{item.exists}},
+		)
+		if item.exists == 0 {
+			steps = append(steps, capacitySQLStep{sql: "ALTER TABLE `catalog_capacity_reservations` ADD `finish_confirmed_at` bigint NOT NULL DEFAULT 0"})
+		}
+	}
+	if err := capacitySQLStore(t, steps).Migrate(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

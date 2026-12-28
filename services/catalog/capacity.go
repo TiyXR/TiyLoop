@@ -22,7 +22,7 @@ var errCapacityForbidden = errors.New("catalog: capacity development permission 
 type capacityStore interface {
 	capacity(context.Context, string) (capacityReservation, error)
 	reserveCapacity(context.Context, capacityReservation, string, func() (capacityUsage, error)) (capacityReservation, bool, error)
-	finishCapacity(context.Context, capacityReservation, string, func() (capacityUsage, error)) (capacityReservation, error)
+	finishCapacity(context.Context, capacityReservation, capacityFinishRequest, func(capacityReservation) (capacityUsage, error)) (capacityReservation, error)
 }
 
 // WithTaskCapacity opts the Task-only listener into reservations for one
@@ -99,20 +99,19 @@ func (c *StoredCatalog) handleCapacity(g *gin.Context, ctx context.Context, call
 		respondCapacity(g, http.StatusOK, result, err)
 		return
 	}
+	status := http.StatusOK
 	if g.Request.Method == http.MethodPost {
-		var input struct {
-			Outcome string `json:"outcome"`
-		}
-		if !decodeCapacityRequest(g, &input) || (input.Outcome != "not_started" && input.Outcome != "stopped") {
+		var input capacityFinishRequest
+		if !decodeCapacityRequest(g, &input) || !input.valid() {
 			fail(g, http.StatusBadRequest, "invalid_capacity_request")
 			return
 		}
-		original := result
-		result, err = store.finishCapacity(ctx, original, input.Outcome, func() (capacityUsage, error) {
-			return c.capacitySettlement(original)
-		})
+		result, err = store.finishCapacity(ctx, result, input, c.capacitySettlement)
+		if result.State == "finishing" && input.Phase == "confirm" {
+			status = http.StatusAccepted
+		}
 	}
-	respondCapacity(g, http.StatusOK, result, err)
+	respondCapacity(g, status, result, err)
 }
 
 func (c *StoredCatalog) reserveCapacity(ctx context.Context, caller Caller, store capacityStore, product productRecord, project nativeProject, input capacityReservation) (capacityReservation, bool, error) {
@@ -187,6 +186,7 @@ func (c *StoredCatalog) capacitySettlement(original capacityReservation) (capaci
 		record.Binding.Directory != original.Directory || record.Binding.AccountRef != original.AccountRef ||
 		record.Binding.TemplateID != original.TemplateID || record.Binding.BudgetBytes != original.BudgetBytes ||
 		record.Facts.SettledOperationID != original.OperationID ||
+		record.Facts.SettlementConfirmationID != original.FinishConfirmationID ||
 		record.Facts.UsedBytes == nil || record.Facts.ReservedBytes == nil || *record.Facts.ReservedBytes != 0 {
 		return capacityUsage{}, errCapacityFinish
 	}
@@ -195,6 +195,32 @@ func (c *StoredCatalog) capacitySettlement(original capacityReservation) (capaci
 
 func (r *readinessRecord) capacityUsage() capacityUsage {
 	return capacityUsage{measuredAt: r.Facts.MeasuredAt.UnixMicro(), usedBytes: *r.Facts.UsedBytes}
+}
+
+type capacityFinishRequest struct {
+	Phase          string `json:"phase"`
+	Outcome        string `json:"outcome"`
+	ConfirmationID string `json:"confirmationId"`
+}
+
+func (r capacityFinishRequest) valid() bool {
+	if r.Outcome != "not_started" && r.Outcome != "stopped" {
+		return false
+	}
+	switch r.Phase {
+	case "confirm":
+		return r.ConfirmationID == ""
+	case "settle":
+		return productSegment(r.ConfirmationID)
+	default:
+		return false
+	}
+}
+
+type capacityFinishConfirmation struct {
+	ID          string    `json:"id"`
+	Outcome     string    `json:"outcome"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
 }
 
 func decodeCapacityRequest(g *gin.Context, into any) bool {
@@ -210,7 +236,20 @@ func decodeCapacityRequest(g *gin.Context, into any) bool {
 func respondCapacity(g *gin.Context, status int, row capacityReservation, err error) {
 	switch {
 	case err == nil:
-		g.JSON(status, row)
+		response := struct {
+			capacityReservation
+			Outcome            string                      `json:"outcome,omitempty"`
+			FinishConfirmation *capacityFinishConfirmation `json:"finishConfirmation,omitempty"`
+		}{capacityReservation: row}
+		if row.State == "finished" {
+			response.Outcome = row.Outcome
+		}
+		if row.FinishConfirmationID != "" {
+			response.FinishConfirmation = &capacityFinishConfirmation{
+				ID: row.FinishConfirmationID, Outcome: row.Outcome, ConfirmedAt: time.UnixMicro(row.FinishConfirmedAt).UTC(),
+			}
+		}
+		g.JSON(status, response)
 	case errors.Is(err, errCapacityNotFound):
 		fail(g, http.StatusNotFound, "capacity_reservation_not_found")
 	case errors.Is(err, errCapacityForbidden):

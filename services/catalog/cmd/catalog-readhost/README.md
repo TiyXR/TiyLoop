@@ -33,8 +33,8 @@ Catalog 同次读取原生项目范围，核本人绑定、机主、共享、在
 只有 `task-internal` 模式可设置 `TIYLOOP_CATALOG_TASK_CAPACITY_PRODUCT_ID`，指定一个获准产品，并使用 `TIYLOOP_CATALOG_READINESS_FILE` 指定绝对路径的受保护事实文件。此模式沿用 Task 专用客户端 CA 和原生用户委托。运行角色在现有只读权限外只需预约与卷账表的 SELECT、INSERT、UPDATE。先由迁移角色调用 Catalog `Store.Migrate`，再启用。公开读进程仍用只读账号。
 
 - `PUT /internal/catalog/v1/products/{productId}/capacity-reservations/{operationId}` 接受 `{"runnerId":"…","templateId":"…"}`，从受信绑定读取模板与预算。
-- 同路径 GET 回查原操作。POST 到同路径的 `/finish` 接受 `{"outcome":"not_started"}` 或 `{"outcome":"stopped"}`。两个写方法均使用 JSON。
-- 启用预约时，批准配置加 `binding.templateId`。结束时，宿主在 `facts.settledOperationId` 提供原操作 ID，并在同一卷的新测量中计入保留目录的已用字节。`reservedBytes` 明确为零后，由 Catalog 的事务承担新活动预约；结束测量中的零对应经核实已消除的预约。事实不明时继续持有，状态不靠时间自动释放。
+- 同路径 GET 回查原操作。POST 到同路径的 `/finish` 先以 `{"phase":"confirm","outcome":"stopped"}`（或 `not_started`）取得已提交的 `finishConfirmation`。确认后状态为 `finishing`，卷继续占用，Task 停止派发。终态事实齐备后，再 POST `{"phase":"settle","outcome":"stopped","confirmationId":"…"}`。结果未知时只 GET 原操作。
+- 启用预约时，批准配置加 `binding.templateId`。宿主收到已提交的确认后才采集同卷用量，包含保留目录，在事实文件提供 `facts.settledOperationId`、`facts.settlementConfirmationId` 及晚于确认的 `measuredAt`。`reservedBytes` 明确为零后，由 Catalog 的事务承担新活动预约；结束测量中的零对应经核实已消除的预约。事实不明时继续持有，状态不靠时间自动释放。
 - 同一操作恢复沿用原 ID。修改目录、账号或政策时更新绑定修订。对同一物理卷使用稳定的规范卷 ID。
 
 ## 登记写宿主
