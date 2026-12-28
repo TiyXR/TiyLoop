@@ -1,0 +1,189 @@
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+
+const origin = 'https://workbench.invalid'
+const catalog = '/api/catalog/v1/products/sample/development-context'
+const submit = '/api/task/v1/products/sample/requirements'
+const task = '/api/task/v1/tasks/original-task'
+const scope = 'data-product-id="sample" data-product-name="验证产品" data-maintenance-line="2.6.1"'
+const settings = {
+  source: 'live', productId: 'sample', canDevelop: true, defaultMachineId: 'local-runner',
+  developmentProject: { id: 'private-project', name: '研发项目' },
+  repository: { id: 'private-repo', name: '研发仓库' },
+  machines: [
+    { id: 'local-runner', name: '开发主机', state: 'selectable' },
+    { id: 'test-runner', name: '测试机', state: 'selectable' },
+    { id: 'offline-runner', name: '离线机', state: 'blocked', reason: 'offline' },
+  ],
+}
+const record = {
+  id: 'original-task', url: task, productId: 'sample', maintenanceLine: '2.6.1',
+  description: '检查示例配置', acceptanceCriteria: ['读取配置', '核对结果'],
+  status: 'accepted',
+}
+let browser
+after(async () => (await browser)?.close())
+
+async function open(t, { mode = 'live', width = 1200, reply } = {}) {
+  browser ??= chromium.launch({ channel: process.env.TEST_BROWSER || 'msedge', headless: true })
+  const session = await (await browser).newContext({ viewport: { width, height: 768 }, reducedMotion: 'reduce' })
+  const page = await session.newPage()
+  page.setDefaultTimeout(4000)
+  const source = await readFile(process.env.WORKBENCH_PREVIEW ??
+    new URL('../../../artifacts/design/workbench/index.html', import.meta.url), 'utf8')
+  const html = source.replace('id="app"', `id="app" data-workbench-mode="${mode}" ${scope}`)
+  const traffic = []
+  const unexpected = []
+  page.on('pageerror', error => unexpected.push(error.message))
+  await page.route('**/*', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin === origin && url.pathname === '/') {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+    }
+    if (url.origin === origin && [catalog, submit, task].includes(url.pathname)) {
+      traffic.push([request.method(), url.pathname])
+      return reply(route, request, url.pathname)
+    }
+    unexpected.push(request.url())
+    await route.abort()
+  })
+  t.after(async () => {
+    await session.close()
+    assert.deepEqual(unexpected, [])
+  })
+  await page.goto(origin)
+  return {
+    page, traffic, button: name => page.getByRole('button', { name, exact: true }),
+    input: page.getByRole('textbox', { name: '描述需求' }),
+  }
+}
+
+test('只提交一次并回查同一任务，状态和起始版本以 Task 返回为准', async t => {
+  let result = record
+  const { page, traffic, button, input } = await open(t, {
+    width: 320,
+    reply: async (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === task) return route.fulfill({ json: result })
+      assert.equal(request.method(), 'POST')
+      assert.match(request.headers()['idempotency-key'], /^[a-z0-9-]+$/)
+      assert.deepEqual(request.postDataJSON(), {
+        description: record.description, acceptanceCriteria: record.acceptanceCriteria,
+        maintenanceLine: '2.6.1', executionBindingId: 'test-runner',
+      })
+      await route.fulfill({ status: 201, json: record })
+    },
+  })
+  await button('深色模式').click()
+  await page.getByText('真实接口', { exact: true }).waitFor()
+  const machines = page.getByRole('combobox', { name: '本地执行机' })
+  await machines.waitFor()
+  assert.equal(await machines.inputValue(), 'local-runner')
+  await machines.selectOption({ label: '测试机' })
+  await input.fill(record.description)
+  await button('完成条件').click()
+  await page.getByRole('textbox', { name: '完成条件 1' }).fill('读取配置')
+  await page.getByRole('textbox', { name: '完成条件 1' }).press('Enter')
+  await page.getByRole('textbox', { name: '完成条件 2' }).fill('核对结果')
+  assert.equal(await page.locator('main').evaluate(el => el.scrollWidth > el.clientWidth), false)
+  await page.evaluate(() => {
+    const submit = document.querySelector('.composer button[type=submit]')
+    submit.click()
+    submit.click()
+  })
+  await page.getByText('已受理', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  const details = button('查看详情，检查示例配置')
+  await details.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '任务详情' })
+  await dialog.getByText('核对结果').waitFor()
+  assert.equal(await dialog.getByText(/验证起点/).count(), 0)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  result = { ...record, status: 'unknown', blocker: 'execution_unconfirmed', startVersion: '2.6.1.0' }
+  await page.reload()
+  await page.getByText(/正在核对结果/).waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  result = { ...record, status: 'blocked', blocker: 'submission_not_dispatched', startVersion: '2.6.1.0' }
+  await button('刷新状态').click()
+  await page.getByText(/尚未派发/).waitFor()
+  result = { ...record, status: 'passed', startVersion: '2.6.1.0', result: { summary: '检查符合要求' } }
+  await button('刷新状态').click()
+  await page.getByText('验证通过', { exact: true }).waitFor()
+  await details.click()
+  await dialog.getByText('验证起点 2.6.1.0').waitFor()
+  await dialog.getByText('检查符合要求').waitFor()
+  assert.doesNotMatch(await page.locator('body').innerText(), /original-task|test-runner|private-repo|private-project/)
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [
+    ['POST', submit], ['GET', task], ['GET', task], ['GET', task],
+  ])
+})
+
+for (const scenario of ['合成接口', '缺少会话', '选机未就绪', '来源不一致', '提交前选机撤销']) {
+  test(scenario + '时不提交', async t => {
+    let reads = 0
+    const { page, traffic, button, input } = await open(t, {
+      mode: scenario === '合成接口' ? 'demo' : 'live',
+      reply: async (route, request, path) => {
+        assert.equal(path, catalog)
+        assert.equal(request.method(), 'GET')
+        reads++
+        if (scenario === '缺少会话') return route.fulfill({ status: 401, json: { code: 'authentication_required', details: '秘密地址' } })
+        const blocked = scenario === '选机未就绪' || (scenario === '提交前选机撤销' && reads > 1)
+        return route.fulfill({ json: {
+          ...settings,
+          source: ['合成接口', '来源不一致'].includes(scenario) ? 'demo' : 'live',
+          defaultMachineId: blocked ? 'offline-runner' : 'local-runner',
+          machines: blocked ? settings.machines.slice(1) : settings.machines,
+        } })
+      },
+    })
+    await input.fill('保留的验证草稿')
+    const message = {
+      合成接口: '当前使用合成接口', 缺少会话: '会话已失效', 选机未就绪: '执行机离线',
+      来源不一致: '研发范围与当前入口不一致', 提交前选机撤销: '执行条件已变化',
+    }
+    if (scenario === '提交前选机撤销') await button('提交验证').click()
+    await page.getByText(new RegExp(message[scenario])).filter({ visible: true }).first().waitFor()
+    await input.press('Control+Enter')
+    assert.equal(await input.inputValue(), '保留的验证草稿')
+    assert(!traffic.some(([method]) => method === 'POST'))
+    assert.doesNotMatch(await page.locator('body').innerText(), /秘密地址/)
+  })
+}
+
+test('响应丢失后保留待核对状态，重载不重发', async t => {
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => path === catalog ? route.fulfill({ json: settings }) : route.abort('failed'),
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText('提交结果待核对，暂无任务编号', { exact: true }).waitFor()
+  assert.equal(await input.inputValue(), record.description)
+  await page.reload()
+  await page.getByText('上次提交结果待核对，暂无任务编号', { exact: true }).waitFor()
+  assert(await button('提交验证').isDisabled())
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit]])
+})
+
+
+test('回查遇到过期会话，清除页面上的上次结果并保持写入次数', async t => {
+  const { page, button, input, traffic } = await open(t, {
+    reply: (route, request, path) => {
+      if (path === catalog) return route.fulfill({ json: settings })
+      if (path === submit) return route.fulfill({ status: 201, json: { ...record, status: 'running' } })
+      return route.fulfill({ status: 401, json: { code: 'authentication_required', url: 'https://internal.invalid' } })
+    },
+  })
+  await input.fill(record.description)
+  await button('提交验证').click()
+  await page.getByText('处理中', { exact: true }).waitFor()
+  await button('刷新状态').click()
+  await page.getByText(/会话已失效/).waitFor()
+  assert.equal(await button('查看详情，检查示例配置').count(), 0)
+  assert.doesNotMatch(await page.locator('body').innerText(), /internal.invalid/)
+  assert.deepEqual(traffic.filter(([, path]) => path !== catalog), [['POST', submit], ['GET', task]])
+})

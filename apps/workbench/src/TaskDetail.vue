@@ -6,13 +6,13 @@ import { taskRef } from './task-ref'
 import { blocked, retryHint, label, needsAction, needsRunner, ready, type Task } from './demo'
 import { siteStep } from './site-preview'
 
-const props = defineProps<{ task: Task | null }>()
+const props = defineProps<{ task?: Task | null; open?: boolean }>()
 const step = computed(() => props.task && siteStep(props.task))
 defineEmits<{ close: []; action: [task: Task] }>()
 </script>
 
 <template>
-  <ElDialog :model-value="!!task" align-center width="min(600px, 92%)" :show-close="false" title="任务详情"
+  <ElDialog :model-value="!!task || !!open" align-center width="min(600px, 92%)" :show-close="false" title="任务详情"
     class="selection task-detail" destroy-on-close @update:model-value="$emit('close')">
     <template #header="{ titleId }">
       <strong :id="titleId">任务详情</strong>
@@ -83,6 +83,7 @@ defineEmits<{ close: []; action: [task: Task] }>()
         </ul>
       </section>
     </article>
+    <slot v-else />
   </ElDialog>
 </template>
 

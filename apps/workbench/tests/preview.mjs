@@ -1,8 +1,10 @@
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
-const preview = new URL('../../../artifacts/design/workbench/index.html', import.meta.url).href
+const preview = process.env.WORKBENCH_PREVIEW ? pathToFileURL(resolve(process.env.WORKBENCH_PREVIEW)).href : new URL('../../../artifacts/design/workbench/index.html', import.meta.url).href
 let startup
 after(async () => (await startup)?.close())
 
